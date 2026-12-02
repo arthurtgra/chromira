@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import levelsJson from '../levels/levels.json';
 import introsJson from '../levels/intros.json';
 import editsJson from '../levels/edits.json';
-import { difficulty, effort, features, pips } from './difficulty.ts';
+import { difficulty, features, pips } from './difficulty.ts';
+import { followSolve, searchScore } from './human.ts';
+import { trace } from './trace.ts';
 import type { Level } from './types.ts';
 
 // Como no jogo: as fases do editor (edits.json) valem por cima das geradas.
@@ -17,8 +19,24 @@ describe('difficulty matrix', () => {
     expect(pips(difficulty(easy))).toBe(1);
   });
 
-  it('player effort is deterministic', () => {
-    expect(effort(levels[5]!)).toBe(effort(levels[5]!));
+});
+
+describe('player that follows the light', () => {
+  it('is deterministic', () => {
+    expect(searchScore(levels[18]!)).toBe(searchScore(levels[18]!));
+  });
+
+  it('finds a real solution of every level up to 100', () => {
+    for (const lv of levels.slice(0, 100)) {
+      const { sol } = followSolve(lv, 1);
+      expect(sol, `fase ${lv.id}`).not.toBeNull();
+      expect(trace(lv, sol!).solved, `fase ${lv.id}`).toBe(true);
+    }
+  });
+
+  it('needs more tries on a level with false leads than on a single path', () => {
+    expect(searchScore(levels[0]!)).toBeLessThan(2);
+    expect(searchScore(levels[18]!)).toBeGreaterThan(7);
   });
 });
 

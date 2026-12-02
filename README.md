@@ -9,15 +9,19 @@ três cores em branco), trilho, parede, alvo (pode exigir cor combinada). Depois
 sombra, ímã, lente que funde, cristal, diodo, lente gravitacional, espelho automático, fibra e carga.
 
 Fases 1–19 feitas à mão. 20–100 montadas por `scripts/design-levels.ts`, em capítulos (mistura, prisma abrindo,
-filtros, três cores virando branco, espelho de cor, meio espelho, trilhos, abrir e juntar, final). A primeira
-fase de cada peça ou ideia nova mostra uma apresentação (`src/intro.ts`): a peça em destaque, um toque
-fantasma mexendo nela e uma frase.
+filtros, três cores virando branco, espelho de cor, meio espelho, trilhos, abrir e juntar, final): cada fase
+nasce de uma receita (`scripts/levelgen.ts`) e depois é endurecida (`scripts/harden.ts`), que põe, tira e move
+peças, paredes, alvos e lançadores, sempre com uma solução só, até a fase pedir as tentativas da meta. A primeira
+fase de cada peça ou ideia nova mostra uma apresentação (`src/intro.ts`): a peça em destaque, um toque fantasma
+mexendo nela e uma frase.
 
-Dificuldade (`src/core/difficulty.ts`): cada fase vira uma linha de uma matriz de características — toques
-mínimos, tamanho da busca, peças usadas e distratoras, prismas abrindo/juntando/atravessados, filtros, espelhos
-de cor, meios espelhos, trilhos, alvos misturados, cruzamentos, profundidade do caminho, pistas falsas (giros
-errados que levam a luz a outra peça) e o esforço de um jogador que mexe "no olho" — e a nota é a soma
-ponderada (`WEIGHTS`). Os marcadores no topo (1–5) saem dessa nota.
+Dificuldade: um jogador simulado que segue a luz (`src/core/human.ts`). Ele decide a peça que a luz alcança,
+não gasta nada em escolha sem alternativa ou que não muda nada, e volta atrás quando vê erro (cor errada num
+alvo, luz acabando sem resolver). A nota de busca é log2 das tentativas médias: a fase 1 dá 1, a 14 ≈ 5.5, a 19
+≈ 10. O que sobe a nota é pista falsa (giro errado que leva a luz a outra peça), alvo de cor misturada que só
+acende com duas luzes, prisma que só junta com três cores, peça que duas luzes usam. Contar peças não mede
+dificuldade: uma fase cheia de peças pode ser um caminho só. `src/core/difficulty.ts` junta a nota de busca e os
+toques mínimos (`WEIGHTS`) e dá os marcadores no topo (1–5); as outras colunas da matriz descrevem a fase.
 
 TypeScript + Vite + Canvas 2D, sem engine. Som sintetizado (Web Audio). PWA instalável e offline.
 
@@ -66,11 +70,11 @@ Atalhos de URL: `?level=12` abre direto numa fase; `?debug=1` mostra coordenadas
 ## Estrutura
 
 ```
-src/core/       regras puras, sem DOM (types, trace, solver, difficulty, generate) + testes
+src/core/       regras puras, sem DOM (types, trace, solver, human, difficulty) + testes
 src/render/     layout, draw (grade, peças, feixes), fx (partículas, pulsos, flash)
 src/audio/      synth: click, note(i), chord
 src/levels/     levels.json (todas), edits.json (editor), intros.json (apresentações)
-scripts/        design-levels + levelgen (gerador), intros, check-levels
+scripts/        design-levels + levelgen + harden (gerador), intros, check-levels
 src/config.ts   todos os números de sensação — ajuste aqui à mão
 src/game.ts     estado, animação, transições
 ```

@@ -1,8 +1,10 @@
-// Dificuldade de uma fase como uma linha de matriz: cada coluna é uma característica medida na solução
-// (ou simulando um jogador), e a nota é a soma ponderada das colunas. As mesmas colunas servem para
-// comparar fases entre si e para o gerador mirar numa dificuldade.
+// Dificuldade de uma fase como uma linha de matriz: cada coluna é uma característica medida na solução ou
+// simulando um jogador. A coluna que manda é `search`: quantas tentativas um jogador que segue a luz precisa
+// (src/core/human.ts). Contar peças (prismas, filtros…) não diz se a fase é difícil: uma fase cheia de peças
+// pode ser um caminho só, e uma com poucas peças pode enganar. As outras colunas descrevem a fase.
+import { searchScore } from './human.ts';
 import { minMoves, searchSpace, solve, litCells } from './solver.ts';
-import { DELTA, baseStates, isPiece, key, pieceStates, pieces, placeCells, railOf, startRots, trace } from './trace.ts';
+import { DELTA, isPiece, key, pieceStates, pieces, placeCells, railOf, trace } from './trace.ts';
 import type { Cell, Color, Level, Rots, Segment } from './types.ts';
 
 export interface Features {
@@ -21,34 +23,21 @@ export interface Features {
   crossings: number; // células onde feixes se cruzam
   depth: number; // peças em série no caminho mais longo, do lançador ao alvo
   leads: number; // giros errados que levam a luz a outra peça ou alvo (pistas falsas)
-  effort: number; // log2 dos toques de um jogador que mexe no olho
+  search: number; // log2 das tentativas do jogador que segue a luz (human.ts)
 }
 
-export const WEIGHTS: Record<keyof Features, number> = {
+// Peso de cada coluna na nota. Uma tentativa a mais dobrada (search + 1) vale 5; cada toque mínimo, 1.
+export const WEIGHTS: Partial<Record<keyof Features, number>> = {
+  search: 5,
   moves: 1,
-  space: 0.35,
-  essential: 0.3,
-  decoys: 0.5,
-  splits: 1.2,
-  combines: 2.5,
-  passes: 1,
-  filters: 1,
-  dichroics: 1.4,
-  splitters: 1.2,
-  rails: 1.5,
-  mixes: 0.8,
-  crossings: 0.35,
-  depth: 0.5,
-  leads: 0.6,
-  effort: 2,
 };
 
 export function difficulty(f: Features): number {
-  return (Object.keys(WEIGHTS) as (keyof Features)[]).reduce((s, k) => s + WEIGHTS[k] * f[k], 0);
+  return (Object.keys(WEIGHTS) as (keyof Features)[]).reduce((s, k) => s + (WEIGHTS[k] ?? 0) * f[k], 0);
 }
 
 // Pontuação → 1..5 marcadores no topo da tela.
-export const PIPS = [10, 20, 32, 44];
+export const PIPS = [12, 25, 38, 50];
 export const pips = (d: number): number => 1 + PIPS.filter((t) => d >= t).length;
 
 export const segCells = (s: Segment): string[] => {
@@ -63,92 +52,6 @@ export const segCells = (s: Segment): string[] => {
   }
   return out;
 };
-
-// Quanto cada alvo está certo: luz exata vale 2, parte da cor certa vale 1, cor que não pertence tira 1.
-export function progress(level: Level, rots: Rots): number {
-  const r = trace(level, rots);
-  let h = 0;
-  for (const c of level.cells) {
-    if (c.t !== 'target') continue;
-    const got = r.received[key(c.x, c.y)] ?? 0;
-    if (got === c.color) h += 2;
-    else if (got & ~c.color) h -= 1;
-    else if (got) h += 1;
-  }
-  return h - r.dark.length;
-}
-
-// Estados vizinhos: um toque (girar) ou um passo no trilho.
-export function neighbors(level: Level, rots: Rots): Rots[] {
-  const out: Rots[] = [];
-  pieces(level).forEach((c, i) => {
-    if (c.t === 'mirror' && c.auto) return;
-    const b = baseStates(c);
-    const s = rots[i]!;
-    const rot = s % b;
-    const pos = Math.floor(s / b);
-    const set = (v: number): void => {
-      const n = [...rots];
-      n[i] = v;
-      out.push(n);
-    };
-    if (b > 1) set(pos * b + ((rot + 1) % b));
-    const len = railOf(c)?.len ?? 1;
-    if (pos > 0) set((pos - 1) * b + rot);
-    if (pos < len - 1) set((pos + 1) * b + rot);
-  });
-  return out;
-}
-
-// Jogador que mexe "no olho": toca sempre a peça que mais aproxima os alvos; sem melhora, toca uma peça que
-// não piora (sem voltar a um estado já visto). Quantos toques ele gasta, em média, mede quanto a fase engana.
-// Devolve log2 da média de toques (falha conta como o teto).
-export function effort(level: Level, runs = 12, seed = 1): number {
-  let a = seed >>> 0;
-  const rnd = (): number => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const n = pieces(level).length;
-  const cap = 12 * n + 20;
-  const memo = new Map<string, number>();
-  const h = (r: Rots): number => {
-    const k = r.join(',');
-    let v = memo.get(k);
-    if (v === undefined) {
-      v = trace(level, r).solved ? Infinity : progress(level, r);
-      memo.set(k, v);
-    }
-    return v;
-  };
-  let total = 0;
-  for (let run = 0; run < runs; run++) {
-    let cur = startRots(level);
-    let hc = h(cur);
-    const seen = new Set<string>([cur.join(',')]);
-    let steps = 0;
-    while (hc !== Infinity && steps < cap) {
-      const ns = neighbors(level, cur).filter((x) => !seen.has(x.join(',')));
-      if (ns.length === 0) {
-        steps = cap;
-        break;
-      }
-      const hs = ns.map(h);
-      const best = Math.max(...hs);
-      const pool = best > hc ? ns.filter((_, i) => hs[i] === best) : ns.filter((_, i) => hs[i]! >= hc - 1);
-      const opts = pool.length > 0 ? pool : ns;
-      cur = opts[Math.floor(rnd() * opts.length)]!;
-      hc = h(cur);
-      seen.add(cur.join(','));
-      steps++;
-    }
-    total += steps;
-  }
-  return Math.log2(1 + total / runs);
-}
 
 // Pistas falsas: girar uma peça da solução desvia a luz até outra peça ou alvo (um caminho que parece levar
 // a algum lugar) em vez de sair da grade ou bater numa parede logo.
@@ -177,7 +80,7 @@ export function falseLeads(level: Level, sol: Rots): number {
   return leads;
 }
 
-export function features(level: Level, sol: Rots | null = solve(level), opts: { effort?: boolean } = {}): Features | null {
+export function features(level: Level, sol: Rots | null = solve(level), opts: { search?: boolean } = {}): Features | null {
   if (!sol) return null;
   const r = trace(level, sol);
   const lit = litCells(level, sol);
@@ -252,7 +155,7 @@ export function features(level: Level, sol: Rots | null = solve(level), opts: { 
     crossings,
     depth,
     leads: falseLeads(level, sol),
-    effort: opts.effort === false ? 0 : effort(level),
+    search: opts.search === false ? 0 : searchScore(level),
   };
 }
 

@@ -283,7 +283,7 @@ function route(
   return chosen;
 }
 
-interface Counts {
+export interface Counts {
   splits: number;
   combines: number;
   passes: number;
@@ -293,7 +293,7 @@ interface Counts {
   mixes: number;
 }
 
-function counts(level: Level, sol: Rots): Counts {
+export function counts(level: Level, sol: Rots): Counts {
   const r = trace(level, sol);
   const placed = placeCells(level, sol);
   const at = new Map(placed.map((c) => [key(c.x, c.y), c]));
