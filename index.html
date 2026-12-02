@@ -3,6 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="description" content="Chromira — minimalist optical light puzzle. Turn mirrors, split beams with prisms, and mix colors to light every target." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Chromira — Light Puzzle" />
+    <meta property="og:description" content="Turn mirrors, split beams with prisms, and mix colors to light every target. Play free in your browser or install as a PWA." />
+    <meta property="og:image" content="icon-512.png" />
+    <meta name="twitter:card" content="summary" />
     <meta name="theme-color" content="#0B0B12" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -30,11 +36,31 @@
         <path d="M5 7h14M5 12h14M5 17h14" />
       </svg>
     </button>
+    <div id="actions">
+      <button id="undo" aria-label="Undo" title="Undo (Z)" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 14L4 9l5-5" />
+          <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+        </svg>
+      </button>
+      <button id="reset" aria-label="Reset level" title="Reset (R)" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+      </button>
+      <button id="hint" aria-label="Hint" title="Hint (H)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V17h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z" />
+        </svg>
+      </button>
+    </div>
     <div id="mini" hidden>
       <nav class="panel" id="mini-panel">
         <button data-go="close">Resume</button>
         <button data-go="home">Home</button>
         <button data-go="levels">Levels</button>
+        <button id="symbols-btn" type="button">Symbols: Off</button>
       </nav>
       <form class="panel" id="dev-panel" hidden autocomplete="off">
         <input type="password" placeholder="Password" aria-label="Developer password" />
@@ -44,6 +70,26 @@
       </form>
     </div>
 
+    <div id="daily-win" class="modal" hidden>
+      <div class="panel modal-panel">
+        <h3>Daily Complete</h3>
+        <p class="modal-sub" id="daily-win-sub"></p>
+        <button type="button" id="daily-share">Share</button>
+        <button type="button" id="daily-continue">Continue Campaign</button>
+        <button type="button" data-go="home">Home</button>
+      </div>
+    </div>
+
+    <div id="complete" class="modal" hidden>
+      <div class="panel modal-panel">
+        <h3>All Levels Complete</h3>
+        <p class="modal-sub" id="complete-sub"></p>
+        <button type="button" id="complete-daily">Daily Puzzle</button>
+        <button type="button" id="complete-replay">Replay Level 1</button>
+        <button type="button" data-go="levels">Levels</button>
+      </div>
+    </div>
+
     <section id="home" class="screen">
       <div class="home-inner">
         <div class="logo" id="logo" aria-hidden="true"></div>
@@ -51,6 +97,7 @@
         <p class="tagline">guide the light</p>
         <button class="big" id="play"><span class="play-main">Play</span><span id="play-sub"></span></button>
         <button class="big ghost" data-go="levels">Levels</button>
+        <button class="big ghost" id="daily-btn"><span class="daily-main">Daily</span><span id="daily-sub"></span></button>
       </div>
     </section>
 

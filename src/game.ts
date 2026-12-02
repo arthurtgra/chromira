@@ -1,5 +1,6 @@
 import { Synth } from './audio/synth.ts';
 import { CONFIG } from './config.ts';
+import { hintPiece } from './core/solver.ts';
 import { baseStates, isPiece, key, linkOf, pieces, placeCells, posOf, railOf, rotOf, startRots, trace } from './core/trace.ts';
 import type { Cell, Color, Level, Rots, Segment, TraceResult } from './core/types.ts';
 import { cellAt } from './input.ts';
@@ -22,7 +23,7 @@ import {
 import { Fx } from './render/fx.ts';
 import { drawHud } from './render/hud.ts';
 import { computeLayout, cx, cy, type Layout } from './render/layout.ts';
-import { writeSave } from './save.ts';
+import { writeDaily, writeSave } from './save.ts';
 
 const QUARTER = Math.PI / 2;
 const easeOut = (t: number): number => 1 - (1 - t) ** 3;
@@ -47,7 +48,13 @@ export class Game {
   private hits: { x: number; y: number; dx: number; dy: number; color: Color }[] = []; // onde a luz bate num obstáculo
   private pieceCells: Cell[] = [];
   private slide: number[] = []; // posição desenhada de cada peça no trilho (desliza até a célula do estado)
-  private drag: { i: number; px: number; py: number; moved: boolean } | null = null;
+  private drag: { i: number; px: number; py: number; moved: boolean; snap: Rots; recorded: boolean } | null = null;
+  private history: Rots[] = [];
+  private moves = 0;
+  private hintIdx: number | null = null;
+  private prevOpen = new Set<number>();
+  private prevDark = new Set<string>();
+  private daily: { date: string; par: number } | null = null;
   private anims: Anim[] = [];
   private now = 0;
   private loadedAt = 0;
@@ -73,8 +80,13 @@ export class Game {
   private fps = 60;
   private readonly levels: Level[];
   readonly done = new Set<number>();
+  symbols = false; // acessibilidade: marcadores R/G/B nas peças de cor
+  paused = false; // menu aberto: congela espelhos automáticos
   onWin: (() => void) | null = null;
   onLoad: (() => void) | null = null;
+  onState: (() => void) | null = null;
+  onDailyWin: ((date: string, moves: number, par: number, level: Level) => void) | null = null;
+  onAllComplete: (() => void) | null = null;
   unlockAll = false; // modo desenvolvedor: todas as fases liberadas
   skip = new Set<number>(); // fases cortadas no playtest: o avanço automático pula
   editing = false; // editor de fases (desenvolvedor): toques vão para o Editor, sem vitória
@@ -86,14 +98,29 @@ export class Game {
   }
 
   load(index: number): void {
+    this.daily = null;
+    this.index = ((index % this.levels.length) + this.levels.length) % this.levels.length;
+    this.loadLevel(this.levels[this.index]!, true);
+  }
+
+  loadDaily(date: string, level: Level, par: number): void {
+    this.daily = { date, par };
+    this.loadLevel(level, false);
+  }
+
+  private loadLevel(lv: Level, saveProgress: boolean): void {
     if (this.level) this.bgFrom = this.background();
     this.bgAt = this.now;
-    this.index = ((index % this.levels.length) + this.levels.length) % this.levels.length;
-    this.level = this.levels[this.index]!;
+    this.level = lv;
     this.relayout(); // a grade segue o tamanho da fase carregada
     this.initPieces();
     this.drag = null;
+    this.history = [];
+    this.moves = 0;
+    this.hintIdx = null;
     this.result = trace(this.level, this.rots);
+    this.prevOpen = new Set(this.result.open);
+    this.prevDark = new Set(this.result.dark);
     this.prismAngle = new Map();
     this.aimPrisms(true);
     this.litAt = new Map();
@@ -108,8 +135,9 @@ export class Game {
     this.pulseAt = Infinity;
     this.nextAt = Infinity;
     this.fx.clear();
-    this.persist();
+    if (saveProgress) this.persist();
     this.onLoad?.();
+    this.onState?.();
   }
 
   // Peças móveis no estado inicial da fase, sem animação.
@@ -195,8 +223,24 @@ export class Game {
     return this.levels[i]?.difficulty ?? 1;
   }
 
+  get isDaily(): boolean {
+    return this.daily !== null;
+  }
+
+  get canUndo(): boolean {
+    return this.history.length > 0 && this.wonAt === null && !this.editing;
+  }
+
+  get canReset(): boolean {
+    return this.moves > 0 && this.wonAt === null && !this.editing;
+  }
+
+  get moveCount(): number {
+    return this.moves;
+  }
+
   private persist(): void {
-    writeSave({ level: this.index, muted: this.synth.muted, done: [...this.done] });
+    writeSave({ level: this.index, muted: this.synth.muted, done: [...this.done], symbols: this.symbols });
   }
 
   resize(w: number, h: number): void {
@@ -207,6 +251,83 @@ export class Game {
   setMuted(m: boolean): void {
     this.synth.muted = m;
     this.persist();
+  }
+
+  setSymbols(on: boolean): void {
+    this.symbols = on;
+    this.persist();
+  }
+
+  // Hover no desktop: indica se a célula sob o cursor tem peça interativa.
+  isInteractiveAt(px: number, py: number): boolean {
+    if (this.wonAt !== null) return false;
+    const c = cellAt(this.layout, px, py, this.level.w, this.level.h);
+    if (!c) return false;
+    if (this.editing) return true;
+    const placed = placeCells(this.level, this.rots).filter(isPiece);
+    const i = placed.findIndex((m) => m.x === c.x && m.y === c.y);
+    if (i < 0) return false;
+    const cell = this.pieceCells[i]!;
+    return !(cell.t === 'mirror' && cell.auto);
+  }
+
+  undo(): boolean {
+    if (!this.canUndo) return false;
+    const prev = this.history.pop()!;
+    this.applyRotsAnimated(prev);
+    this.hintIdx = null;
+    this.synth.turn(true);
+    navigator.vibrate?.(CONFIG.vibrateMs);
+    this.retrace();
+    this.onState?.();
+    return true;
+  }
+
+  reset(): boolean {
+    if (!this.canReset) return false;
+    this.history = [];
+    this.moves = 0;
+    this.hintIdx = null;
+    this.applyRotsAnimated(startRots(this.level));
+    this.synth.down();
+    navigator.vibrate?.(CONFIG.vibrateMs);
+    this.retrace();
+    this.onState?.();
+    return true;
+  }
+
+  requestHint(): boolean {
+    if (this.wonAt !== null || this.editing) return false;
+    const idx = hintPiece(this.level, this.rots);
+    this.hintIdx = idx;
+    if (idx !== null) {
+      this.synth.uiTap();
+      navigator.vibrate?.(CONFIG.vibrateMs);
+    }
+    this.onState?.();
+    return idx !== null;
+  }
+
+  // Aplica um vetor de estados animando as peças cuja rotação mudou.
+  private applyRotsAnimated(target: Rots): void {
+    for (let j = 0; j < this.pieceCells.length; j++) {
+      const cell = this.pieceCells[j]!;
+      if (cell.t === 'mirror' && cell.auto) continue; // mantém a fase atual do espelho automático
+      const next = target[j] ?? 0;
+      if (next === this.rots[j]) continue;
+      const oldRot = rotOf(cell, this.rots[j]!);
+      const newRot = rotOf(cell, next);
+      this.rots[j] = next;
+      if (oldRot !== newRot) {
+        const a = this.anims[j]!;
+        if (cell.t === 'filter' || cell.t === 'bender') {
+          this.anims[j] = { from: a.to, to: newRot, at: this.now };
+        } else {
+          const to = cell.t === 'combiner' ? newRot * QUARTER : newRot === 0 ? -QUARTER / 2 : QUARTER / 2;
+          this.anims[j] = { from: this.animValue(a, CONFIG.mirrorSpinMs), to, at: this.now };
+        }
+      }
+    }
   }
 
   // Toque/arrasto. Peça sem trilho gira no toque (na hora). Peça em trilho: arrastar desliza de célula em
@@ -221,7 +342,7 @@ export class Game {
     if (i < 0) return;
     const cell = this.pieceCells[i]!;
     if (cell.t === 'mirror' && cell.auto) return; // gira sozinho
-    if (railOf(cell)) this.drag = { i, px, py, moved: false };
+    if (railOf(cell)) this.drag = { i, px, py, moved: false, snap: [...this.rots], recorded: false };
     else this.rotate(i);
   }
 
@@ -237,10 +358,17 @@ export class Game {
     const pos = Math.max(0, Math.min(rail.len - 1, Math.round(along)));
     const s = this.rots[d.i]!;
     if (pos === posOf(cell, s)) return;
+    if (!d.recorded) {
+      this.history.push(d.snap);
+      this.moves++;
+      d.recorded = true;
+    }
+    this.hintIdx = null;
     this.rots[d.i] = rotOf(cell, s) + baseStates(cell) * pos;
     this.synth.turn(true);
     navigator.vibrate?.(CONFIG.vibrateMs);
     this.retrace();
+    this.onState?.();
   }
 
   release(): void {
@@ -250,6 +378,9 @@ export class Game {
   }
 
   private rotate(i: number): void {
+    this.history.push([...this.rots]);
+    this.moves++;
+    this.hintIdx = null;
     const link = linkOf(this.pieceCells[i]!);
     const group = link === undefined ? [i] : this.pieceCells.flatMap((c, j) => (linkOf(c) === link ? [j] : []));
     this.turn(group);
@@ -258,12 +389,13 @@ export class Game {
     else this.synth.filter(rotOf(cell, this.rots[i]!));
     navigator.vibrate?.(CONFIG.vibrateMs);
     this.retrace();
+    this.onState?.();
   }
 
   // Espelhos automáticos: viram juntos a cada período, sem som de toque.
   private flipAutos(): void {
     const autos = this.pieceCells.flatMap((c, j) => (c.t === 'mirror' && c.auto ? [j] : []));
-    if (autos.length === 0 || this.wonAt !== null || this.editing) return;
+    if (autos.length === 0 || this.wonAt !== null || this.editing || this.paused) return;
     if (this.now - this.autoAt < CONFIG.auto.periodMs) return;
     this.autoAt = this.now;
     this.turn(autos);
@@ -291,6 +423,12 @@ export class Game {
   private retrace(): void {
     const before = visibleSegments(this.plan, this.fronts());
     this.result = trace(this.level, this.rots);
+    if (!this.quiet && !this.editing) {
+      if (this.result.open.some((id) => !this.prevOpen.has(id))) this.synth.gateOpen();
+      if (this.result.dark.some((k) => !this.prevDark.has(k))) this.synth.darkHit();
+    }
+    this.prevOpen = new Set(this.result.open);
+    this.prevDark = new Set(this.result.dark);
     this.aimPrisms(false);
     this.plan = this.planAll(before, this.beamSegments(), CONFIG.beam.turnSpeed);
     this.quiet = false;
@@ -381,7 +519,16 @@ export class Game {
         this.pulseSpeed = (this.plan.to + P.width * 2) / ms; // células por ms
         this.nextAt = this.now + ms + P.holdMs;
       }
-      if (this.now >= this.nextAt) this.load(this.nextIndex(this.index));
+      if (this.now >= this.nextAt) {
+        this.nextAt = Infinity;
+        if (this.daily) {
+          this.onDailyWin?.(this.daily.date, this.moves, this.daily.par, this.level);
+        } else if (this.index === this.levels.length - 1 && this.onAllComplete) {
+          this.onAllComplete();
+        } else {
+          this.load(this.nextIndex(this.index));
+        }
+      }
       return;
     }
 
@@ -484,6 +631,8 @@ export class Game {
         return { from: a.from, to: a.to, k: easeOut(clamp01((this.now - a.at) / CONFIG.filterSwapMs)) };
       },
       darkHit: (x, y) => this.result.dark.includes(key(x, y)),
+      symbols: this.symbols,
+      hint: this.hintIdx,
       time: this.now / 1000,
     });
     drawImpacts(ctx, l, this.hits, this.plan, this.fronts(CONFIG.beam.sparks.lead), style); // clarão junto com as faíscas
@@ -491,6 +640,7 @@ export class Game {
     if (this.editing) this.drawEditOverlay(ctx);
     drawHud(ctx, l, {
       level: this.index + 1,
+      label: this.daily ? 'DAILY' : undefined,
       difficulty: this.level.difficulty ?? 1,
       appear: this.now - this.loadedAt,
       win: this.wonAt === null ? 0 : Math.sin(Math.PI * clamp01((this.now - this.wonAt) / CONFIG.winDelayMs)),
@@ -554,9 +704,15 @@ export class Game {
   }
 
   private win(): void {
-    this.done.add(this.index);
-    this.persist();
+    this.hintIdx = null;
+    if (this.daily) {
+      writeDaily(this.daily.date, { moves: this.moves, par: this.daily.par });
+    } else {
+      this.done.add(this.index);
+      this.persist();
+    }
     this.onWin?.();
+    this.onState?.();
     this.wonAt = this.now;
     this.waves = this.level.cells.flatMap((c) => (c.t === 'target' ? [{ x: c.x, y: c.y, color: c.color, at: 0 }] : []));
     this.waves.forEach((w, i) => (w.at = i * CONFIG.winWave.stagger));

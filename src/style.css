@@ -14,6 +14,46 @@ body {
   display: block;
   touch-action: none;
 }
+#game.interactive {
+  cursor: pointer;
+}
+
+/* Ações rápidas no jogo (Undo / Reset / Hint): canto inferior esquerdo, discretas. */
+#actions {
+  position: fixed;
+  left: 10px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+  display: flex;
+  gap: 2px;
+}
+body.editing #actions,
+body:not([data-screen='game']) #actions {
+  display: none;
+}
+#actions button {
+  width: 44px;
+  height: 44px;
+  padding: 11px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  opacity: 0.45;
+  touch-action: manipulation;
+  transition: opacity 0.18s, transform 0.12s;
+}
+#actions button:active:not(:disabled) {
+  opacity: 0.9;
+  transform: scale(0.92);
+}
+#actions button:disabled {
+  opacity: 0.14;
+  cursor: default;
+}
+#actions button svg {
+  width: 100%;
+  height: 100%;
+}
 
 #mute {
   position: fixed;
@@ -119,8 +159,9 @@ button {
   -webkit-backdrop-filter: blur(14px);
 }
 
-/* Mini menu: modal no centro, fundo desfocado e escurecido. */
-#mini {
+/* Mini menu e modais (Daily / Conclusão): centralizados com fundo desfocado. */
+#mini,
+.modal {
   position: fixed;
   inset: 0;
   display: grid;
@@ -129,24 +170,46 @@ button {
   backdrop-filter: blur(12px) saturate(0.8);
   -webkit-backdrop-filter: blur(12px) saturate(0.8);
   font-family: var(--font);
+  color: var(--ink);
   animation: fade 0.22s ease-out;
 }
-#mini-panel {
+.modal[hidden] {
+  display: none !important;
+}
+#mini-panel,
+.modal-panel {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  width: min(260px, calc(100% - 64px));
+  width: min(270px, calc(100% - 64px));
   padding: 10px;
   border-radius: 22px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
   animation: pop 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.2);
 }
-#mini button {
+.modal-panel h3 {
+  margin: 10px 0 2px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.modal-sub {
+  margin: 4px 8px 12px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--dim);
+  white-space: pre-line;
+}
+#mini button,
+.modal button {
   border: 0;
   background: transparent;
   padding: 16px 14px;
   border-radius: 14px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 300;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -154,11 +217,13 @@ button {
   color: var(--ink);
   transition: background 0.15s, transform 0.12s;
 }
-#mini button + button {
+#mini button + button,
+.modal button + button {
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 0 0 14px 14px;
 }
-#mini button:active {
+#mini button:active,
+.modal button:active {
   background: rgba(255, 255, 255, 0.08);
   transform: scale(0.98);
 }
@@ -313,10 +378,20 @@ button {
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
-#play-sub {
-  font-size: 12px;
+#play-sub,
+#daily-sub {
+  font-size: 11px;
   color: var(--dim);
   letter-spacing: 0.08em;
+}
+#daily-btn {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 20px;
+}
+#daily-btn.done {
+  border-color: rgba(255, 255, 255, 0.45);
 }
 
 /* fases */

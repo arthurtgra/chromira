@@ -13,7 +13,17 @@ interface Var {
 function variables(level: Level): Var[] {
   const vars: Var[] = [];
   const groups = new Map<number, Var>();
+  let autoGroup: Var | null = null;
   pieces(level).forEach((c, i) => {
+    // Espelhos automáticos giram todos juntos no jogo: formam um único grupo ligado.
+    if (c.t === 'mirror' && c.auto) {
+      if (autoGroup) autoGroup.members.push(i);
+      else {
+        autoGroup = { members: [i], radix: pieceStates(c) };
+        vars.push(autoGroup);
+      }
+      return;
+    }
     const l = linkOf(c);
     const g = l === undefined ? undefined : groups.get(l);
     if (g) g.members.push(i);
@@ -102,23 +112,54 @@ export function solve(level: Level): Rots | null {
   return countSolutions(level, 1).first;
 }
 
-// Nota de dificuldade: toques necessários, tamanho da busca, alvos e peças especiais.
-export function difficultyScore(level: Level): number {
-  const sol = solve(level);
-  if (!sol) return Infinity;
-  const start = level.start ?? sol.map(() => 0);
-  // Só conta peças acesas na solução: girar uma distratora não é um toque necessário.
+// Menor número de toques necessários a partir de `from` (default: início da fase) até a solução `sol`.
+export function minMoves(level: Level, sol: Rots, from: Rots = startRots(level)): number {
   const need = essentialKey(level, sol).split(',');
-  // Grupo ligado conta um toque só (todas giram juntas).
   const seen = new Set<number>();
-  const moves = pieces(level).filter((c, i) => {
-    if (need[i] === '*' || start[i] === sol[i]) return false;
+  return pieces(level).filter((c, i) => {
+    if (need[i] === '*' || from[i] === sol[i]) return false;
+    if (c.t === 'mirror' && c.auto) return false;
     const l = linkOf(c);
     if (l === undefined) return true;
     if (seen.has(l)) return false;
     seen.add(l);
     return true;
   }).length;
+}
+
+// Dica progressiva: encontra a solução mais próxima do estado atual e devolve o índice de UMA peça
+// essencial que o jogador ainda precisa mover/girar (nunca distratora nem espelho automático).
+export function hintPiece(level: Level, current: Rots): number | null {
+  if (searchSpace(level) > MAX_SPACE) return null;
+  const pcs = pieces(level);
+  let bestSol: Rots | null = null;
+  let bestDist = Infinity;
+  let checked = 0;
+  forEachState(level, (rots) => {
+    if (!trace(level, rots).solved) return false;
+    checked++;
+    const dist = pcs.reduce((n, c, i) => (c.t === 'mirror' && c.auto ? n : n + (rots[i] !== current[i] ? 1 : 0)), 0);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestSol = [...rots];
+    }
+    return bestDist <= 1 || checked >= 16;
+  });
+  if (!bestSol) return null;
+  const need = essentialKey(level, bestSol).split(',');
+  for (let i = 0; i < pcs.length; i++) {
+    const c = pcs[i]!;
+    if (c.t === 'mirror' && c.auto) continue;
+    if (need[i] !== '*' && current[i] !== bestSol[i]) return i;
+  }
+  return null;
+}
+
+// Nota de dificuldade: toques necessários, tamanho da busca, alvos e peças especiais.
+export function difficultyScore(level: Level): number {
+  const sol = solve(level);
+  if (!sol) return Infinity;
+  const moves = minMoves(level, sol, level.start ?? sol.map(() => 0));
   const count = (t: string): number => level.cells.filter((c) => c.t === t).length;
   return moves + 0.6 * Math.log2(searchSpace(level)) + 0.5 * count('target') + 1.2 * count('filter') + count('prism') + 1.3 * count('splitter') + 1.3 * count('dichroic');
 }

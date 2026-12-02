@@ -123,6 +123,17 @@ export class Synth {
     }
   }
 
+  // Suspende/retoma o AudioContext quando a aba/app fica oculto no celular.
+  setSuspended(hidden: boolean): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (hidden) {
+      if (ctx.state === 'running') void ctx.suspend().catch(() => {});
+    } else if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+  }
+
   // Botões do menu: um sino suave.
   uiTap(): void {
     if (!this.ready()) return;
@@ -155,6 +166,7 @@ export class Synth {
     const m = { gain, timer: 0, nextChord: ctx.currentTime + 0.1, nextNote: ctx.currentTime + 1.5, chord: 0 };
     // Agenda com folga de 1 s à frente; o setInterval só precisa acordar de vez em quando.
     const tick = (): void => {
+      if (ctx.state !== 'running') return;
       const now = ctx.currentTime;
       while (m.nextChord < now + 1) {
         const chord = M.chords[m.chord % M.chords.length]!;
@@ -487,6 +499,34 @@ export class Synth {
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     }
     return this.longNoise;
+  }
+
+  // Porta aberta por um sensor: dois sinos agudos curtos e leves.
+  gateOpen(): void {
+    if (!this.ready()) return;
+    this.bell(this.freq(5), 0, A.volume * 0.45, 420);
+    this.bell(this.freq(7), 65, A.volume * 0.4, 520);
+  }
+
+  // Anti-alvo atingido: pulso grave e abafado de alerta.
+  darkHit(): void {
+    const ctx = this.ready();
+    if (!ctx) return;
+    const t0 = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(140, t0);
+    osc.frequency.exponentialRampToValueAtTime(82, t0 + 0.16);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 420;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(A.volume * 0.55, t0 + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+    osc.connect(lp).connect(gain).connect(this.bus!);
+    osc.start(t0);
+    osc.stop(t0 + 0.2);
   }
 
   chord(big = false): void {

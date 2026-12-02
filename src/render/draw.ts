@@ -14,9 +14,13 @@ export function drawBackground(ctx: Ctx, l: Layout, colors: readonly [string, st
   const dpr = ctx.getTransform().a || 1;
   const key = `${l.w}x${l.h}@${dpr}:${l.ox},${l.oy},${l.cell}:${colors.join()}:${cols}x${rows}`;
   if (bgCache?.key !== key) {
-    const img = document.createElement('canvas');
-    img.width = Math.round(l.w * dpr);
-    img.height = Math.round(l.h * dpr);
+    const img = bgCache?.img ?? document.createElement('canvas');
+    const w = Math.round(l.w * dpr);
+    const h = Math.round(l.h * dpr);
+    if (img.width !== w || img.height !== h) {
+      img.width = w;
+      img.height = h;
+    }
     const c = img.getContext('2d')!;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     const g = c.createRadialGradient(l.w / 2, l.h * 0.45, 0, l.w / 2, l.h * 0.45, Math.max(l.w, l.h) * 0.75);
@@ -764,10 +768,48 @@ export interface PieceView {
   charge: (x: number, y: number, ms: number) => number; // 0..1, carga do alvo
   autoPhase: number; // 0..1 até o próximo giro dos espelhos automáticos
   darkHit: (x: number, y: number) => boolean; // anti-alvo recebendo luz proibida
+  symbols?: boolean; // acessibilidade: exibe rótulos R/G/B nas peças de cor
+  hint?: number | null; // índice de peça móvel destacada por dica
   time: number; // segundos
 }
 
 const COMPONENTS = [1, 2, 4] as const;
+
+const colorTag = (c: Color): string =>
+  `${c & 1 ? 'R' : ''}${c & 2 ? 'G' : ''}${c & 4 ? 'B' : ''}`;
+
+function drawColorTag(ctx: Ctx, x: number, y: number, c: number, color: Color): void {
+  const text = colorTag(color);
+  const px = Math.max(9, Math.round(c * 0.21));
+  ctx.save();
+  ctx.font = `600 ${px}px ${CONFIG.hud.family}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(text).width + 6;
+  const th = px + 3;
+  ctx.fillStyle = 'rgba(8,10,18,0.82)';
+  ctx.beginPath();
+  ctx.roundRect(x - tw / 2, y - th / 2, tw, th, th / 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(text, x, y + 0.5);
+  ctx.restore();
+}
+
+function drawHintRing(ctx: Ctx, x: number, y: number, c: number, time: number): void {
+  const pulse = 0.5 + 0.5 * Math.sin(time * 5);
+  const r = c * (0.43 + 0.05 * pulse);
+  ctx.save();
+  ctx.strokeStyle = '#ffffff';
+  ctx.globalAlpha = 0.4 + 0.45 * pulse;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 4]);
+  ctx.lineDashOffset = -time * 16;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
+}
 
 // Alvo: anel na cor exigida. Mistura que chega aparece como disco no meio.
 // Faltando cor: disco pequeno e calmo. Cor errada (sobra componente): disco + X e anel tracejado tremendo.
@@ -1039,6 +1081,7 @@ export function drawPieces(ctx: Ctx, l: Layout, cells: Cell[], view: PieceView):
   for (const [ci, cell] of cells.entries()) {
     const x = cx(l, cell.x);
     const y = cy(l, cell.y);
+    const pieceStart = pi;
     switch (cell.t) {
       case 'mirror': {
         // Espelho de vidro, como o prisma: placa fina e transparente com cantos quase retos, preenchida
@@ -1549,6 +1592,19 @@ export function drawPieces(ctx: Ctx, l: Layout, cells: Cell[], view: PieceView):
         tri(s);
         ctx.stroke();
         break;
+      }
+    }
+    if (view.hint !== undefined && view.hint !== null && pi > pieceStart && view.hint === pieceStart) {
+      drawHintRing(ctx, x, y, c, view.time);
+    }
+    if (view.symbols) {
+      if (cell.t === 'target' || cell.t === 'emitter' || cell.t === 'sensor' || cell.t === 'dichroic') {
+        drawColorTag(ctx, x, y + c * 0.36, c, cell.color);
+      } else if (cell.t === 'dark' && cell.color !== undefined) {
+        drawColorTag(ctx, x, y + c * 0.36, c, cell.color);
+      } else if (cell.t === 'filter') {
+        const f = view.filterColor(pieceStart);
+        drawColorTag(ctx, x, y + c * 0.36, c, FILTER_COLORS[f.to]!);
       }
     }
   }

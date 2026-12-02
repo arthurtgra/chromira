@@ -331,7 +331,7 @@ export const CONFIG = {
   },
   vibrateMs: 10,
 
-  layout: { pad: 16, top: 116, bottom: 28 },
+  layout: { pad: 16, top: 116, bottom: 64 },
   hud: {
     family: '"Outfit Variable", "SF Pro Display", system-ui, sans-serif',
     numberPx: 60,

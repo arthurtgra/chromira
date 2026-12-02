@@ -3,6 +3,7 @@ import type { Layout } from './layout.ts';
 
 export interface HudState {
   level: number;
+  label?: string; // substitui o número (ex.: "DAILY")
   difficulty: number; // 1..5
   appear: number; // ms desde que a fase abriu
   win: number; // 0..1, cresce na vitória
@@ -29,9 +30,10 @@ export function drawHud(ctx: CanvasRenderingContext2D, l: Layout, s: HudState): 
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
-  ctx.font = `${H.numberWeight} ${H.numberPx}px ${H.family}`;
-  const text = String(s.level);
-  const half = H.numberPx / 2;
+  const text = s.label ?? String(s.level);
+  const px = s.label ? Math.round(H.numberPx * 0.56) : H.numberPx;
+  ctx.font = `${H.numberWeight} ${px}px ${H.family}`;
+  const half = px / 2;
   let fill: CanvasGradient;
   if (s.rainbow > 0) {
     const w = ctx.measureText(text).width;
