@@ -451,7 +451,7 @@
         "t": "filter"
       }
     ],
-    "difficulty": 1
+    "difficulty": 2
   },
   "10": {
     "id": 10,
@@ -565,7 +565,7 @@
         "t": "mirror"
       }
     ],
-    "difficulty": 2
+    "difficulty": 4
   },
   "11": {
     "id": 11,
@@ -656,7 +656,7 @@
       0,
       1
     ],
-    "difficulty": 2
+    "difficulty": 3
   },
   "12": {
     "id": 12,
@@ -773,7 +773,7 @@
       2,
       1
     ],
-    "difficulty": 2
+    "difficulty": 4
   },
   "13": {
     "id": 13,
@@ -1021,7 +1021,7 @@
       0,
       1
     ],
-    "difficulty": 2
+    "difficulty": 4
   },
   "15": {
     "id": 15,
@@ -1135,7 +1135,7 @@
       0,
       1
     ],
-    "difficulty": 2
+    "difficulty": 4
   },
   "16": {
     "id": 16,
@@ -1255,7 +1255,7 @@
       1,
       0
     ],
-    "difficulty": 2
+    "difficulty": 3
   },
   "17": {
     "id": 17,
@@ -1657,89 +1657,6 @@
       1,
       0
     ],
-    "difficulty": 3
-  },
-  "28": {
-    "id": 28,
-    "w": 7,
-    "h": 9,
-    "cells": [
-      {
-        "x": 2,
-        "y": 5,
-        "t": "emitter",
-        "dir": "E",
-        "color": 3
-      },
-      {
-        "x": 5,
-        "y": 5,
-        "t": "mirror"
-      },
-      {
-        "x": 5,
-        "y": 8,
-        "t": "mirror"
-      },
-      {
-        "x": 2,
-        "y": 8,
-        "t": "filter"
-      },
-      {
-        "x": 0,
-        "y": 8,
-        "t": "target",
-        "color": 2
-      },
-      {
-        "x": 2,
-        "y": 1,
-        "t": "emitter",
-        "dir": "S",
-        "color": 3
-      },
-      {
-        "x": 2,
-        "y": 3,
-        "t": "mirror"
-      },
-      {
-        "x": 4,
-        "y": 3,
-        "t": "mirror"
-      },
-      {
-        "x": 4,
-        "y": 2,
-        "t": "mirror"
-      },
-      {
-        "x": 0,
-        "y": 2,
-        "t": "mirror"
-      },
-      {
-        "x": 0,
-        "y": 0,
-        "t": "target",
-        "color": 3
-      },
-      {
-        "x": 6,
-        "y": 6,
-        "t": "wall"
-      }
-    ],
-    "start": [
-      0,
-      1,
-      0,
-      1,
-      1,
-      0,
-      1
-    ],
-    "difficulty": 3
+    "difficulty": 5
   }
 }

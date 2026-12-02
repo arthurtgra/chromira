@@ -44,7 +44,7 @@ export interface Rail {
 }
 
 // start = estado inicial das peças móveis (ausente = todas no estado 0)
-// difficulty = 1..5, calculada pelo script gen-levels
+// difficulty = 1..5, calculada pela matriz de src/core/difficulty.ts (scripts/design-levels.ts)
 export interface Level {
   id: number;
   w: 7; // GRID em grid.ts: ímpar para ter coluna e linha do meio

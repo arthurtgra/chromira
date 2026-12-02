@@ -807,3 +807,48 @@ body:not([data-screen='game']) #editor {
   color: var(--dim);
   text-align: center;
 }
+
+/* Apresentação de peça nova: cartão discreto (o destaque na peça é desenhado no canvas). */
+#intro {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 58px);
+  width: min(320px, calc(100% - 40px));
+  padding: 13px 18px 14px;
+  text-align: center;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--ink);
+  font-family: var(--font);
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: intro-in 0.5s ease-out 0.7s both;
+}
+#intro[hidden],
+body:not([data-screen='game']) #intro {
+  display: none;
+}
+.intro-title {
+  margin-bottom: 6px;
+  font-size: 11px;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.intro-text {
+  font-size: 15px;
+  line-height: 1.38;
+}
+@keyframes intro-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}

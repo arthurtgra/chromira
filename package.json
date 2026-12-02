@@ -10,7 +10,8 @@
     "test": "vitest",
     "test:run": "vitest run",
     "check-levels": "node scripts/check-levels.ts",
-    "gen-levels": "node scripts/gen-levels.ts",
+    "design-levels": "node scripts/design-levels.ts",
+    "intros": "node scripts/intros.ts",
     "icons": "node scripts/make-icons.ts"
   },
   "devDependencies": {

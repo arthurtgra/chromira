@@ -34,6 +34,23 @@ const fromUrl = Number.isInteger(urlLevel) && urlLevel > 0;
 const fb = feedbackEnabled() ? new Feedback() : null;
 game.unlockAll = fb !== null;
 if (fb) (CONFIG.layout as { bottom: number }).bottom = 80; // espaço para a barra de feedback no canto inferior
+const introEl = document.querySelector<HTMLElement>('#intro')!;
+// Enquanto a apresentação está aberta, a grade sobe e encolhe um pouco para o cartão caber embaixo dela.
+let introSpace = 0;
+game.onIntro = (intro) => {
+  introEl.hidden = intro === null;
+  const L = CONFIG.layout as { bottom: number };
+  L.bottom -= introSpace;
+  introSpace = intro ? CONFIG.intro.cardSpace : 0;
+  L.bottom += introSpace;
+  game.relayout();
+  if (!intro) return;
+  introEl.querySelector('.intro-title')!.textContent = intro.title;
+  introEl.querySelector('.intro-text')!.textContent = intro.text;
+  introEl.style.animation = 'none';
+  void introEl.offsetWidth; // reinicia a animação de entrada
+  introEl.style.animation = '';
+};
 game.load(fromUrl ? urlLevel - 1 : save.level);
 const menu = setupMenu(game, !fromUrl, fb ? (i) => fb.vote(i) : undefined);
 setupDev(game);

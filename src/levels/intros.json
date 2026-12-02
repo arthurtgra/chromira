@@ -1,0 +1,82 @@
+{
+  "1": {
+    "id": "mirror",
+    "cell": 1
+  },
+  "4": {
+    "id": "mix",
+    "cell": 4
+  },
+  "7": {
+    "id": "prism",
+    "cell": 1
+  },
+  "9": {
+    "id": "filter",
+    "cell": 1
+  },
+  "11": {
+    "id": "rail",
+    "cell": 2
+  },
+  "14": {
+    "id": "splitter",
+    "cell": 6
+  },
+  "15": {
+    "id": "dichroic",
+    "cell": 1
+  },
+  "16": {
+    "id": "combine",
+    "cell": 0
+  },
+  "101": {
+    "id": "link",
+    "cell": 7
+  },
+  "102": {
+    "id": "portal",
+    "cell": 1
+  },
+  "103": {
+    "id": "sensor",
+    "cell": 17
+  },
+  "104": {
+    "id": "dark",
+    "cell": 22
+  },
+  "105": {
+    "id": "bender",
+    "cell": 1
+  },
+  "106": {
+    "id": "combiner",
+    "cell": 0
+  },
+  "107": {
+    "id": "shifter",
+    "cell": 20
+  },
+  "108": {
+    "id": "diode",
+    "cell": 19
+  },
+  "109": {
+    "id": "well",
+    "cell": 1
+  },
+  "110": {
+    "id": "auto",
+    "cell": 1
+  },
+  "111": {
+    "id": "fiber",
+    "cell": 3
+  },
+  "112": {
+    "id": "charge",
+    "cell": 5
+  }
+}

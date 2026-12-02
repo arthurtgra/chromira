@@ -330,6 +330,20 @@ export const CONFIG = {
     arpStepMs: 70,
   },
   vibrateMs: 10,
+  // Apresentação de peça nova (primeira fase em que aparece).
+  intro: {
+    delayMs: 700, // espera a fase aparecer antes de escurecer
+    fadeMs: 500,
+    dim: 0.72, // escuridão em volta da peça
+    hole: [0.62, 1.55] as const, // raio do círculo aceso e onde a borda macia termina (em células)
+    halo: 0.14, // brilho em volta da peça
+    breathe: 2.4, // rad/s do brilho
+    stepMs: 1300, // intervalo entre os toques fantasmas
+    pressMs: 260, // o dedo fantasma aparecendo antes do toque
+    releaseMs: 520, // e se desfazendo depois
+    touch: 0.32, // opacidade do dedo fantasma
+    cardSpace: 96, // px a mais embaixo da grade para o cartão de texto
+  },
 
   layout: { pad: 16, top: 116, bottom: 64 },
   hud: {

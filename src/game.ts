@@ -24,6 +24,7 @@ import { Fx } from './render/fx.ts';
 import { drawHud } from './render/hud.ts';
 import { computeLayout, cx, cy, type Layout } from './render/layout.ts';
 import { writeSave } from './save.ts';
+import { INTROS, introFor, introSeen, markIntroSeen, type Intro } from './intro.ts';
 
 const QUARTER = Math.PI / 2;
 const easeOut = (t: number): number => 1 - (1 - t) ** 3;
@@ -55,6 +56,9 @@ export class Game {
   private prevOpen = new Set<number>();
   private prevDark = new Set<string>();
   private anims: Anim[] = [];
+  // Apresentação de peça nova: destaque na célula, toque fantasma mexendo nela (estado de antes em base).
+  private intro: { id: string; cell: number; piece: number; demo: Intro['demo']; base: Rots; at: number; step: number; dir: number } | null =
+    null;
   private now = 0;
   private loadedAt = 0;
   private bgFrom: readonly [string, string] | null = null;
@@ -82,6 +86,7 @@ export class Game {
   paused = false; // menu aberto: congela espelhos automáticos
   onWin: (() => void) | null = null;
   onLoad: (() => void) | null = null;
+  onIntro: ((intro: Intro | null) => void) | null = null; // cartão de texto (HTML)
   onState: (() => void) | null = null;
   onAllComplete: (() => void) | null = null;
   unlockAll = false; // modo desenvolvedor: todas as fases liberadas
@@ -124,8 +129,134 @@ export class Game {
     this.nextAt = Infinity;
     this.fx.clear();
     this.persist();
+    this.startIntro();
     this.onLoad?.();
     this.onState?.();
+  }
+
+  private startIntro(): void {
+    this.intro = null;
+    const it = introFor(this.index + 1);
+    if (it && !this.editing && !introSeen(it.intro.id)) {
+      const c = this.level.cells[it.cell];
+      const piece = c && isPiece(c) ? this.pieceCells.indexOf(c) : -1;
+      this.intro = {
+        id: it.intro.id,
+        cell: it.cell,
+        piece,
+        demo: piece >= 0 ? it.intro.demo : 'look',
+        base: [...this.rots],
+        at: this.now + CONFIG.intro.delayMs,
+        step: 0,
+        dir: 1,
+      };
+    }
+    this.onIntro?.(this.intro && INTROS[this.intro.id]!);
+  }
+
+  get introActive(): boolean {
+    return this.intro !== null;
+  }
+
+  // Primeiro toque depois da apresentação: some e a peça volta para onde estava.
+  dismissIntro(): boolean {
+    const it = this.intro;
+    if (!it) return false;
+    this.intro = null;
+    markIntroSeen(it.id);
+    this.applyRotsAnimated(it.base);
+    this.retrace();
+    this.onIntro?.(null);
+    return true;
+  }
+
+  // Demonstração: a cada passo, gira a peça (ou desliza no trilho, indo e voltando), sem contar como toque.
+  private stepIntro(): void {
+    const it = this.intro;
+    if (!it || it.piece < 0 || it.demo === 'look' || this.paused) return;
+    if (this.now < it.at + CONFIG.intro.stepMs * (it.step + 1)) return;
+    it.step++;
+    const i = it.piece;
+    const cell = this.pieceCells[i]!;
+    const rail = railOf(cell);
+    if (it.demo === 'drag' && rail) {
+      const s = this.rots[i]!;
+      let pos = posOf(cell, s) + it.dir;
+      if (pos < 0 || pos >= rail.len) {
+        it.dir = -it.dir;
+        pos = posOf(cell, s) + it.dir;
+      }
+      this.rots[i] = rotOf(cell, s) + baseStates(cell) * pos;
+    } else {
+      this.turn([i]);
+    }
+    this.retrace();
+  }
+
+  private drawIntro(ctx: CanvasRenderingContext2D): void {
+    const it = this.intro;
+    if (!it) return;
+    const I = CONFIG.intro;
+    const l = this.layout;
+    const c = this.level.cells[it.cell]!;
+    const rail = railOf(c);
+    const p = it.piece >= 0 && rail ? (this.slide[it.piece] ?? 0) : 0;
+    const x = cx(l, c.x + (rail?.axis === 'x' ? p : 0));
+    const y = cy(l, c.y + (rail?.axis === 'y' ? p : 0));
+    const k = easeOut(clamp01((this.now - this.loadedAt - I.delayMs * 0.4) / I.fadeMs));
+    const a = I.dim * k;
+    const r1 = l.cell * I.hole[0];
+    const r2 = l.cell * I.hole[1];
+    ctx.save();
+    // Escurece tudo menos um círculo na peça, com borda macia (gradiente, sem traço).
+    ctx.fillStyle = `rgba(6,7,10,${a})`;
+    ctx.beginPath();
+    ctx.rect(0, 0, l.w, l.h);
+    ctx.arc(x, y, r2, 0, Math.PI * 2, true);
+    ctx.fill('evenodd');
+    const g = ctx.createRadialGradient(x, y, r1, x, y, r2);
+    g.addColorStop(0, 'rgba(6,7,10,0)');
+    g.addColorStop(1, `rgba(6,7,10,${a})`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r2, 0, Math.PI * 2);
+    ctx.fill();
+    // Halo que respira em volta da peça.
+    ctx.globalCompositeOperation = 'lighter';
+    const breathe = 0.5 + 0.5 * Math.sin((this.now / 1000) * I.breathe);
+    const h = ctx.createRadialGradient(x, y, l.cell * 0.3, x, y, r1 * 1.15);
+    h.addColorStop(0, `rgba(255,255,255,${I.halo * (0.6 + 0.4 * breathe) * k})`);
+    h.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = h;
+    ctx.beginPath();
+    ctx.arc(x, y, r1 * 1.15, 0, Math.PI * 2);
+    ctx.fill();
+    // Toque fantasma: um ponto macio que aperta e se desfaz; no trilho, acompanha a peça.
+    ctx.globalCompositeOperation = 'source-over';
+    const touch = (alpha: number, radius: number): void => {
+      const t = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      t.addColorStop(0, `rgba(255,255,255,${alpha})`);
+      t.addColorStop(0.55, `rgba(255,255,255,${alpha * 0.5})`);
+      t.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = t;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    if (it.demo === 'drag' && this.now >= it.at) touch(I.touch * k, l.cell * 0.34);
+    if (it.demo === 'tap') {
+      const next = it.at + I.stepMs * (it.step + 1) - this.now; // até o próximo toque
+      const age = it.step > 0 ? this.now - (it.at + I.stepMs * it.step) : Infinity; // desde o último
+      if (next < I.pressMs) {
+        const q = 1 - next / I.pressMs;
+        touch(I.touch * q, l.cell * (0.42 - 0.12 * q));
+      }
+      if (age < I.releaseMs) {
+        const q = age / I.releaseMs;
+        touch(I.touch * (1 - q), l.cell * (0.3 + 0.35 * q));
+      }
+    }
+    ctx.restore();
   }
 
   // Peças móveis no estado inicial da fase, sem animação.
@@ -276,6 +407,7 @@ export class Game {
   }
 
   requestHint(): boolean {
+    this.dismissIntro();
     if (this.wonAt !== null || this.editing) return false;
     const idx = hintPiece(this.level, this.rots);
     this.hintIdx = idx;
@@ -313,6 +445,7 @@ export class Game {
   // célula (nunca fica entre duas) e a luz acompanha; toque sem arrastar gira (espelho).
   press(px: number, py: number): void {
     this.synth.unlock();
+    if (this.dismissIntro()) return;
     if (this.wonAt !== null || this.editing) return;
     const c = cellAt(this.layout, px, py, this.level.w, this.level.h);
     if (!c) return;
@@ -471,6 +604,7 @@ export class Game {
     this.slide = this.slide.map((v, i) => v + (posOf(this.pieceCells[i]!, this.rots[i]!) - v) * sk);
     this.fades = this.fades.filter((f) => this.retracted(f) < segLen(f.seg));
     this.flipAutos();
+    this.stepIntro();
 
     // Faíscas: onde a luz já chegou num obstáculo, ricocheteiam de volta (contra a direção do feixe).
     // Faísca assim que a ponta da luz encosta no obstáculo (um pouco antes do fim exato do trecho,
@@ -556,7 +690,7 @@ export class Game {
         const at = this.litAt.get(key(t.x, t.y));
         return at !== undefined && (t.t !== 'target' || !t.charge || this.now - at >= t.charge);
       });
-    if (this.result.solved && allLit && this.wonAt === null && !this.editing) this.win();
+    if (this.result.solved && allLit && this.wonAt === null && !this.editing && !this.intro) this.win();
 
   }
 
@@ -614,6 +748,7 @@ export class Game {
     drawImpacts(ctx, l, this.hits, this.plan, this.fronts(CONFIG.beam.sparks.lead), style); // clarão junto com as faíscas
     this.fx.draw(ctx, l.w, l.h);
     if (this.editing) this.drawEditOverlay(ctx);
+    this.drawIntro(ctx);
     drawHud(ctx, l, {
       level: this.index + 1,
       difficulty: this.level.difficulty ?? 1,
