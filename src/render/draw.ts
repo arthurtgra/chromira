@@ -768,33 +768,11 @@ export interface PieceView {
   charge: (x: number, y: number, ms: number) => number; // 0..1, carga do alvo
   autoPhase: number; // 0..1 até o próximo giro dos espelhos automáticos
   darkHit: (x: number, y: number) => boolean; // anti-alvo recebendo luz proibida
-  symbols?: boolean; // acessibilidade: exibe rótulos R/G/B nas peças de cor
   hint?: number | null; // índice de peça móvel destacada por dica
   time: number; // segundos
 }
 
 const COMPONENTS = [1, 2, 4] as const;
-
-const colorTag = (c: Color): string =>
-  `${c & 1 ? 'R' : ''}${c & 2 ? 'G' : ''}${c & 4 ? 'B' : ''}`;
-
-function drawColorTag(ctx: Ctx, x: number, y: number, c: number, color: Color): void {
-  const text = colorTag(color);
-  const px = Math.max(9, Math.round(c * 0.21));
-  ctx.save();
-  ctx.font = `600 ${px}px ${CONFIG.hud.family}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const tw = ctx.measureText(text).width + 6;
-  const th = px + 3;
-  ctx.fillStyle = 'rgba(8,10,18,0.82)';
-  ctx.beginPath();
-  ctx.roundRect(x - tw / 2, y - th / 2, tw, th, th / 2);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(text, x, y + 0.5);
-  ctx.restore();
-}
 
 function drawHintRing(ctx: Ctx, x: number, y: number, c: number, time: number): void {
   const pulse = 0.5 + 0.5 * Math.sin(time * 5);
@@ -1596,16 +1574,6 @@ export function drawPieces(ctx: Ctx, l: Layout, cells: Cell[], view: PieceView):
     }
     if (view.hint !== undefined && view.hint !== null && pi > pieceStart && view.hint === pieceStart) {
       drawHintRing(ctx, x, y, c, view.time);
-    }
-    if (view.symbols) {
-      if (cell.t === 'target' || cell.t === 'emitter' || cell.t === 'sensor' || cell.t === 'dichroic') {
-        drawColorTag(ctx, x, y + c * 0.36, c, cell.color);
-      } else if (cell.t === 'dark' && cell.color !== undefined) {
-        drawColorTag(ctx, x, y + c * 0.36, c, cell.color);
-      } else if (cell.t === 'filter') {
-        const f = view.filterColor(pieceStart);
-        drawColorTag(ctx, x, y + c * 0.36, c, FILTER_COLORS[f.to]!);
-      }
     }
   }
   ctx.restore();

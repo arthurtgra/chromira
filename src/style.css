@@ -159,7 +159,7 @@ button {
   -webkit-backdrop-filter: blur(14px);
 }
 
-/* Mini menu e modais (Daily / Conclusão): centralizados com fundo desfocado. */
+/* Mini menu e modais (conclusão): centralizados com fundo desfocado. */
 #mini,
 .modal {
   position: fixed;
@@ -378,20 +378,10 @@ button {
   letter-spacing: 0.16em;
   text-transform: uppercase;
 }
-#play-sub,
-#daily-sub {
+#play-sub {
   font-size: 11px;
   color: var(--dim);
   letter-spacing: 0.08em;
-}
-#daily-btn {
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 10px 20px;
-}
-#daily-btn.done {
-  border-color: rgba(255, 255, 255, 0.45);
 }
 
 /* fases */

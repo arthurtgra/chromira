@@ -1,8 +1,6 @@
 import type { Game } from './game.ts';
 import { difficultyHue } from './config.ts';
-import { dailyLevel, dailyShareText, todayKey } from './daily.ts';
 import { logoSvg } from './logo.ts';
-import { loadDaily } from './save.ts';
 
 type Screen = 'home' | 'levels' | null;
 
@@ -10,7 +8,6 @@ const $ = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(s
 
 export interface MenuHandle {
   toggleMini: () => void;
-  startDaily: () => void;
   isOverlayOpen: () => boolean;
 }
 
@@ -19,35 +16,18 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
   const home = $<HTMLElement>('#home');
   const levels = $<HTMLElement>('#levels');
   const mini = $<HTMLElement>('#mini');
-  const dailyWin = $<HTMLElement>('#daily-win');
   const complete = $<HTMLElement>('#complete');
   const menuBtn = $<HTMLButtonElement>('#menu-btn');
   const grid = $<HTMLElement>('#grid');
-  const symbolsBtn = $<HTMLButtonElement>('#symbols-btn');
-  const dailyBtn = $<HTMLButtonElement>('#daily-btn');
-  const dailyShare = $<HTMLButtonElement>('#daily-share');
   let screen: Screen = null;
-  let shareText = '';
   $('#logo').innerHTML = logoSvg();
   let back: Screen = null;
 
   const syncPause = (): void => {
-    game.paused = screen !== null || !mini.hidden || !dailyWin.hidden || !complete.hidden;
-  };
-
-  const renderSymbols = (): void => {
-    symbolsBtn.textContent = `Symbols: ${game.symbols ? 'On' : 'Off'}`;
-  };
-
-  const renderDailyBtn = (): void => {
-    const key = todayKey();
-    const entry = loadDaily()[key];
-    dailyBtn.classList.toggle('done', entry !== undefined);
-    $('#daily-sub').textContent = entry ? `✓ ${entry.moves} moves` : key;
+    game.paused = screen !== null || !mini.hidden || !complete.hidden;
   };
 
   const closeModals = (): void => {
-    dailyWin.hidden = true;
     complete.hidden = true;
   };
 
@@ -57,7 +37,6 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
       closeModals();
       $('#mini-panel').hidden = false;
       $('#dev-panel').hidden = true;
-      renderSymbols();
     }
     menuBtn.setAttribute('aria-expanded', String(open));
     syncPause();
@@ -73,19 +52,9 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
     document.body.dataset.screen = s ?? 'game';
     setMini(false);
     game.synth.setMusic(s !== null);
-    if (s === 'home') {
-      $('#play-sub').textContent = `level ${game.current + 1}`;
-      renderDailyBtn();
-    }
+    if (s === 'home') $('#play-sub').textContent = `level ${game.current + 1}`;
     if (s === 'levels') renderGrid();
     syncPause();
-  };
-
-  const startDaily = (): void => {
-    const key = todayKey();
-    const { level, par } = dailyLevel(key);
-    game.loadDaily(key, level, par);
-    show(null);
   };
 
   function renderGrid(): void {
@@ -103,7 +72,7 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
         b.classList.add('locked');
         b.disabled = true;
       }
-      if (!game.isDaily && i === game.current) b.classList.add('current');
+      if (i === game.current) b.classList.add('current');
       const m = mark?.(i);
       if (m) b.classList.add(`fb-${m}`);
       b.setAttribute('aria-label', `Level ${i + 1}${game.done.has(i) ? ', completed' : locked ? ', locked' : ''}`);
@@ -131,53 +100,13 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
   }
   $('#play').addEventListener('click', () => {
     game.synth.uiSelect();
-    if (game.isDaily) game.load(game.current);
     show(null);
-  });
-  dailyBtn.addEventListener('click', () => {
-    game.synth.uiSelect();
-    startDaily();
-  });
-  symbolsBtn.addEventListener('click', () => {
-    game.synth.uiTap();
-    game.setSymbols(!game.symbols);
-    renderSymbols();
-  });
-
-  dailyShare.addEventListener('click', async () => {
-    game.synth.uiTap();
-    try {
-      await navigator.clipboard.writeText(shareText);
-      dailyShare.textContent = 'Copied!';
-      window.setTimeout(() => (dailyShare.textContent = 'Share'), 1600);
-    } catch {
-      dailyShare.textContent = 'Copy failed';
-      window.setTimeout(() => (dailyShare.textContent = 'Share'), 1600);
-    }
-  });
-  $('#daily-continue').addEventListener('click', () => {
-    game.synth.uiSelect();
-    game.load(game.current);
-    show(null);
-  });
-  $('#complete-daily').addEventListener('click', () => {
-    game.synth.uiSelect();
-    startDaily();
   });
   $('#complete-replay').addEventListener('click', () => {
     game.synth.uiSelect();
     game.load(0);
     show(null);
   });
-
-  game.onDailyWin = (date, moves, par, level) => {
-    shareText = dailyShareText(date, moves, par, level);
-    const parLabel = par > 0 ? ` · par ${par}` : '';
-    $('#daily-win-sub').textContent = `${date}\nSolved in ${moves} move${moves === 1 ? '' : 's'}${parLabel}`;
-    dailyShare.textContent = 'Share';
-    dailyWin.hidden = false;
-    syncPause();
-  };
 
   game.onAllComplete = () => {
     $('#complete-sub').textContent = `${game.done.size}/${game.count} levels solved`;
@@ -203,20 +132,18 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
     { capture: true },
   );
 
-  renderSymbols();
   show(startOnHome ? 'home' : null);
 
   return {
     toggleMini: () => {
       if (screen !== null) return;
-      if (!dailyWin.hidden || !complete.hidden) {
+      if (!complete.hidden) {
         closeModals();
         syncPause();
         return;
       }
       setMini(Boolean(mini.hidden));
     },
-    startDaily,
-    isOverlayOpen: () => screen !== null || !mini.hidden || !dailyWin.hidden || !complete.hidden,
+    isOverlayOpen: () => screen !== null || !mini.hidden || !complete.hidden,
   };
 }

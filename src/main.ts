@@ -28,17 +28,14 @@ const save = loadSave();
 const game = new Game(levels);
 game.debug = params.get('debug') === '1';
 game.synth.muted = save.muted;
-game.symbols = save.symbols;
 for (const d of save.done) game.done.add(d);
 const urlLevel = Number(params.get('level'));
 const fromUrl = Number.isInteger(urlLevel) && urlLevel > 0;
-const fromDaily = params.get('daily') === '1';
 const fb = feedbackEnabled() ? new Feedback() : null;
 game.unlockAll = fb !== null;
 if (fb) (CONFIG.layout as { bottom: number }).bottom = 80; // espaço para a barra de feedback no canto inferior
 game.load(fromUrl ? urlLevel - 1 : save.level);
-const menu = setupMenu(game, !fromUrl && !fromDaily, fb ? (i) => fb.vote(i) : undefined);
-if (fromDaily) menu.startDaily();
+const menu = setupMenu(game, !fromUrl, fb ? (i) => fb.vote(i) : undefined);
 setupDev(game);
 const ed = fb
   ? setupEditor(game, original, (on) => {
@@ -104,7 +101,7 @@ const lockPortrait = (): void => {
 window.addEventListener('pointerup', lockPortrait, { once: true });
 
 // Setas ao lado do número: anterior sempre que houver; seguinte só se já estiver liberada (no modo
-// desenvolvedor todas estão). Escondidas durante a edição ou na Fase do Dia.
+// desenvolvedor todas estão). Escondidas durante a edição.
 const prev = document.querySelector<HTMLButtonElement>('#prev')!;
 const next = document.querySelector<HTMLButtonElement>('#next')!;
 const undoBtn = document.querySelector<HTMLButtonElement>('#undo')!;
@@ -118,7 +115,6 @@ for (const [btn, d] of [
 ] as const) {
   btn.addEventListener('pointerdown', (e) => e.stopPropagation());
   btn.addEventListener('click', () => {
-    if (game.isDaily) return;
     const i = game.current + d;
     if (i < 0 || i > game.unlocked) return;
     game.synth.uiTap();
@@ -137,7 +133,7 @@ for (const [btn, action] of [
   });
 }
 function updateControls(): void {
-  const busy = game.editing || game.won || game.isDaily;
+  const busy = game.editing || game.won;
   prev.hidden = busy || game.current <= 0;
   next.hidden = busy || game.current >= game.unlocked;
   undoBtn.disabled = !game.canUndo;
@@ -177,10 +173,10 @@ window.addEventListener('keydown', (e) => {
   } else if (k === 'h') {
     game.synth.unlock();
     game.requestHint();
-  } else if (e.key === 'ArrowLeft' && !game.isDaily && !game.editing && !game.won && game.current > 0) {
+  } else if (e.key === 'ArrowLeft' && !game.editing && !game.won && game.current > 0) {
     game.synth.uiTap();
     game.load(game.current - 1);
-  } else if (e.key === 'ArrowRight' && !game.isDaily && !game.editing && !game.won && game.current < game.unlocked) {
+  } else if (e.key === 'ArrowRight' && !game.editing && !game.won && game.current < game.unlocked) {
     game.synth.uiTap();
     game.load(game.current + 1);
   }

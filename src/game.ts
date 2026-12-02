@@ -23,7 +23,7 @@ import {
 import { Fx } from './render/fx.ts';
 import { drawHud } from './render/hud.ts';
 import { computeLayout, cx, cy, type Layout } from './render/layout.ts';
-import { writeDaily, writeSave } from './save.ts';
+import { writeSave } from './save.ts';
 
 const QUARTER = Math.PI / 2;
 const easeOut = (t: number): number => 1 - (1 - t) ** 3;
@@ -54,7 +54,6 @@ export class Game {
   private hintIdx: number | null = null;
   private prevOpen = new Set<number>();
   private prevDark = new Set<string>();
-  private daily: { date: string; par: number } | null = null;
   private anims: Anim[] = [];
   private now = 0;
   private loadedAt = 0;
@@ -80,12 +79,10 @@ export class Game {
   private fps = 60;
   private readonly levels: Level[];
   readonly done = new Set<number>();
-  symbols = false; // acessibilidade: marcadores R/G/B nas peças de cor
   paused = false; // menu aberto: congela espelhos automáticos
   onWin: (() => void) | null = null;
   onLoad: (() => void) | null = null;
   onState: (() => void) | null = null;
-  onDailyWin: ((date: string, moves: number, par: number, level: Level) => void) | null = null;
   onAllComplete: (() => void) | null = null;
   unlockAll = false; // modo desenvolvedor: todas as fases liberadas
   skip = new Set<number>(); // fases cortadas no playtest: o avanço automático pula
@@ -98,17 +95,8 @@ export class Game {
   }
 
   load(index: number): void {
-    this.daily = null;
     this.index = ((index % this.levels.length) + this.levels.length) % this.levels.length;
-    this.loadLevel(this.levels[this.index]!, true);
-  }
-
-  loadDaily(date: string, level: Level, par: number): void {
-    this.daily = { date, par };
-    this.loadLevel(level, false);
-  }
-
-  private loadLevel(lv: Level, saveProgress: boolean): void {
+    const lv = this.levels[this.index]!;
     if (this.level) this.bgFrom = this.background();
     this.bgAt = this.now;
     this.level = lv;
@@ -135,7 +123,7 @@ export class Game {
     this.pulseAt = Infinity;
     this.nextAt = Infinity;
     this.fx.clear();
-    if (saveProgress) this.persist();
+    this.persist();
     this.onLoad?.();
     this.onState?.();
   }
@@ -223,10 +211,6 @@ export class Game {
     return this.levels[i]?.difficulty ?? 1;
   }
 
-  get isDaily(): boolean {
-    return this.daily !== null;
-  }
-
   get canUndo(): boolean {
     return this.history.length > 0 && this.wonAt === null && !this.editing;
   }
@@ -240,7 +224,7 @@ export class Game {
   }
 
   private persist(): void {
-    writeSave({ level: this.index, muted: this.synth.muted, done: [...this.done], symbols: this.symbols });
+    writeSave({ level: this.index, muted: this.synth.muted, done: [...this.done] });
   }
 
   resize(w: number, h: number): void {
@@ -250,11 +234,6 @@ export class Game {
 
   setMuted(m: boolean): void {
     this.synth.muted = m;
-    this.persist();
-  }
-
-  setSymbols(on: boolean): void {
-    this.symbols = on;
     this.persist();
   }
 
@@ -521,9 +500,7 @@ export class Game {
       }
       if (this.now >= this.nextAt) {
         this.nextAt = Infinity;
-        if (this.daily) {
-          this.onDailyWin?.(this.daily.date, this.moves, this.daily.par, this.level);
-        } else if (this.index === this.levels.length - 1 && this.onAllComplete) {
+        if (this.index === this.levels.length - 1 && this.onAllComplete) {
           this.onAllComplete();
         } else {
           this.load(this.nextIndex(this.index));
@@ -631,7 +608,6 @@ export class Game {
         return { from: a.from, to: a.to, k: easeOut(clamp01((this.now - a.at) / CONFIG.filterSwapMs)) };
       },
       darkHit: (x, y) => this.result.dark.includes(key(x, y)),
-      symbols: this.symbols,
       hint: this.hintIdx,
       time: this.now / 1000,
     });
@@ -640,7 +616,6 @@ export class Game {
     if (this.editing) this.drawEditOverlay(ctx);
     drawHud(ctx, l, {
       level: this.index + 1,
-      label: this.daily ? 'DAILY' : undefined,
       difficulty: this.level.difficulty ?? 1,
       appear: this.now - this.loadedAt,
       win: this.wonAt === null ? 0 : Math.sin(Math.PI * clamp01((this.now - this.wonAt) / CONFIG.winDelayMs)),
@@ -705,12 +680,8 @@ export class Game {
 
   private win(): void {
     this.hintIdx = null;
-    if (this.daily) {
-      writeDaily(this.daily.date, { moves: this.moves, par: this.daily.par });
-    } else {
-      this.done.add(this.index);
-      this.persist();
-    }
+    this.done.add(this.index);
+    this.persist();
     this.onWin?.();
     this.onState?.();
     this.wonAt = this.now;

@@ -60,7 +60,6 @@
         <button data-go="close">Resume</button>
         <button data-go="home">Home</button>
         <button data-go="levels">Levels</button>
-        <button id="symbols-btn" type="button">Symbols: Off</button>
       </nav>
       <form class="panel" id="dev-panel" hidden autocomplete="off">
         <input type="password" placeholder="Password" aria-label="Developer password" />
@@ -70,21 +69,10 @@
       </form>
     </div>
 
-    <div id="daily-win" class="modal" hidden>
-      <div class="panel modal-panel">
-        <h3>Daily Complete</h3>
-        <p class="modal-sub" id="daily-win-sub"></p>
-        <button type="button" id="daily-share">Share</button>
-        <button type="button" id="daily-continue">Continue Campaign</button>
-        <button type="button" data-go="home">Home</button>
-      </div>
-    </div>
-
     <div id="complete" class="modal" hidden>
       <div class="panel modal-panel">
         <h3>All Levels Complete</h3>
         <p class="modal-sub" id="complete-sub"></p>
-        <button type="button" id="complete-daily">Daily Puzzle</button>
         <button type="button" id="complete-replay">Replay Level 1</button>
         <button type="button" data-go="levels">Levels</button>
       </div>
@@ -97,7 +85,6 @@
         <p class="tagline">guide the light</p>
         <button class="big" id="play"><span class="play-main">Play</span><span id="play-sub"></span></button>
         <button class="big ghost" data-go="levels">Levels</button>
-        <button class="big ghost" id="daily-btn"><span class="daily-main">Daily</span><span id="daily-sub"></span></button>
       </div>
     </section>
 
