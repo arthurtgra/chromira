@@ -413,6 +413,11 @@ const ICON_VIEW: PieceView = {
   targetFill: () => 0,
   targetReceived: () => 0,
   prismAngle: () => -Math.PI / 2,
+  gateOpen: () => false,
+  bender: () => ({ from: 0, to: 0, k: 1 }),
+  charge: () => 0,
+  autoPhase: 0,
+  darkHit: () => false,
   time: 0,
 };
 

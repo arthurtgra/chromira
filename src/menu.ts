@@ -1,7 +1,6 @@
 import type { Game } from './game.ts';
 import { difficultyHue } from './config.ts';
 import { dailyLevel, dailyShareText, todayKey } from './daily.ts';
-import { CHAPTERS, GUIDE, guideForLevel, isTipSeen, markTipSeen, renderGuideIcon } from './guide.ts';
 import { logoSvg } from './logo.ts';
 import { loadDaily } from './save.ts';
 
@@ -11,9 +10,7 @@ const $ = <T extends HTMLElement>(sel: string): T => document.querySelector<T>(s
 
 export interface MenuHandle {
   toggleMini: () => void;
-  openGuide: () => void;
   startDaily: () => void;
-  syncTip: () => void;
   isOverlayOpen: () => boolean;
 }
 
@@ -22,9 +19,6 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
   const home = $<HTMLElement>('#home');
   const levels = $<HTMLElement>('#levels');
   const mini = $<HTMLElement>('#mini');
-  const guideModal = $<HTMLElement>('#guide');
-  const guideList = $<HTMLElement>('#guide-list');
-  const tipEl = $<HTMLElement>('#tip');
   const dailyWin = $<HTMLElement>('#daily-win');
   const complete = $<HTMLElement>('#complete');
   const menuBtn = $<HTMLButtonElement>('#menu-btn');
@@ -34,66 +28,11 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
   const dailyShare = $<HTMLButtonElement>('#daily-share');
   let screen: Screen = null;
   let shareText = '';
-  let activeTipId: string | null = null;
   $('#logo').innerHTML = logoSvg();
   let back: Screen = null;
 
   const syncPause = (): void => {
-    game.paused = screen !== null || !mini.hidden || !guideModal.hidden || !dailyWin.hidden || !complete.hidden;
-  };
-
-  const dismissTip = (): void => {
-    if (!activeTipId) return;
-    markTipSeen(activeTipId);
-    activeTipId = null;
-    tipEl.hidden = true;
-  };
-
-  const syncTip = (): void => {
-    if (game.isDaily || game.editing || game.won || game.moveCount > 0) {
-      if (game.moveCount > 0) dismissTip();
-      else tipEl.hidden = true;
-      return;
-    }
-    const item = guideForLevel(game.current + 1);
-    if (!item || isTipSeen(item.id)) {
-      activeTipId = null;
-      tipEl.hidden = true;
-      return;
-    }
-    activeTipId = item.id;
-    $('#tip-icon').replaceChildren(renderGuideIcon(item.cell, 34));
-    $('#tip-title').textContent = item.title;
-    $('#tip-text').textContent = item.text;
-    tipEl.hidden = false;
-  };
-
-  const renderGuideModal = (): void => {
-    const maxReached = game.unlocked + 1;
-    const rows = GUIDE.map((item) => {
-      const unlocked = maxReached >= item.level || game.unlockAll;
-      const row = document.createElement('div');
-      row.className = `guide-row${unlocked ? '' : ' locked'}`;
-      const icon = document.createElement('div');
-      icon.className = 'tip-icon';
-      icon.append(renderGuideIcon(item.cell, 32));
-      const body = document.createElement('div');
-      body.className = 'tip-body';
-      const title = document.createElement('div');
-      title.className = 'tip-title';
-      title.textContent = unlocked ? item.title : 'Locked Mechanic';
-      const lv = document.createElement('span');
-      lv.className = 'guide-lvl';
-      lv.textContent = `LV ${item.level}`;
-      title.append(lv);
-      const text = document.createElement('div');
-      text.className = 'tip-text';
-      text.textContent = unlocked ? item.text : `Unlocks at level ${item.level}.`;
-      body.append(title, text);
-      row.append(icon, body);
-      return row;
-    });
-    guideList.replaceChildren(...rows);
+    game.paused = screen !== null || !mini.hidden || !dailyWin.hidden || !complete.hidden;
   };
 
   const renderSymbols = (): void => {
@@ -108,7 +47,6 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
   };
 
   const closeModals = (): void => {
-    guideModal.hidden = true;
     dailyWin.hidden = true;
     complete.hidden = true;
   };
@@ -122,13 +60,6 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
       renderSymbols();
     }
     menuBtn.setAttribute('aria-expanded', String(open));
-    syncPause();
-  };
-
-  const openGuide = (): void => {
-    setMini(false);
-    renderGuideModal();
-    guideModal.hidden = false;
     syncPause();
   };
 
@@ -147,7 +78,6 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
       renderDailyBtn();
     }
     if (s === 'levels') renderGrid();
-    if (s === null) syncTip();
     syncPause();
   };
 
@@ -161,15 +91,7 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
   function renderGrid(): void {
     const open = game.unlocked;
     $('#progress').textContent = `${game.done.size}/${game.count}`;
-    const frag: HTMLElement[] = [];
-    for (let i = 0; i < game.count; i++) {
-      const ch = CHAPTERS.find((c) => c.from === i + 1);
-      if (ch) {
-        const hdr = document.createElement('div');
-        hdr.className = 'chapter';
-        hdr.textContent = ch.title;
-        frag.push(hdr);
-      }
+    const tiles = Array.from({ length: game.count }, (_, i) => {
       const b = document.createElement('button');
       b.className = 'lvl';
       b.textContent = String(i + 1);
@@ -191,9 +113,9 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
         game.load(i);
         show(null);
       });
-      frag.push(b);
-    }
-    grid.replaceChildren(...frag);
+      return b;
+    });
+    grid.replaceChildren(...tiles);
     grid.querySelector('.current')?.scrollIntoView({ block: 'center' });
   }
 
@@ -207,11 +129,6 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
       else if (go === 'close') setMini(false);
     });
   }
-  tipEl.addEventListener('pointerdown', (e) => e.stopPropagation());
-  tipEl.addEventListener('click', () => {
-    game.synth.uiTap();
-    dismissTip();
-  });
   $('#play').addEventListener('click', () => {
     game.synth.uiSelect();
     if (game.isDaily) game.load(game.current);
@@ -220,15 +137,6 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
   dailyBtn.addEventListener('click', () => {
     game.synth.uiSelect();
     startDaily();
-  });
-  $('#guide-btn').addEventListener('click', () => {
-    game.synth.uiTap();
-    openGuide();
-  });
-  $('#guide-close').addEventListener('click', () => {
-    game.synth.uiTap();
-    guideModal.hidden = true;
-    syncPause();
   });
   symbolsBtn.addEventListener('click', () => {
     game.synth.uiTap();
@@ -282,22 +190,15 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
     game.synth.uiTap();
     setMini(Boolean(mini.hidden));
   });
-  // Toque fora do painel fecha o mini menu ou guia (sem girar peça por baixo).
+  // Toque fora do painel fecha o mini menu (sem girar peça por baixo).
   window.addEventListener(
     'pointerdown',
     (e) => {
       const t = e.target as Node;
-      if ((t as Element).closest?.('.panel') || menuBtn.contains(t)) return;
-      if (!mini.hidden) {
-        setMini(false);
-        e.stopPropagation();
-        e.preventDefault();
-      } else if (!guideModal.hidden) {
-        guideModal.hidden = true;
-        syncPause();
-        e.stopPropagation();
-        e.preventDefault();
-      }
+      if (mini.hidden || (t as Element).closest?.('.panel') || menuBtn.contains(t)) return;
+      setMini(false);
+      e.stopPropagation();
+      e.preventDefault();
     },
     { capture: true },
   );
@@ -308,16 +209,14 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
   return {
     toggleMini: () => {
       if (screen !== null) return;
-      if (!guideModal.hidden || !dailyWin.hidden || !complete.hidden) {
+      if (!dailyWin.hidden || !complete.hidden) {
         closeModals();
         syncPause();
         return;
       }
       setMini(Boolean(mini.hidden));
     },
-    openGuide,
     startDaily,
-    syncTip,
-    isOverlayOpen: () => screen !== null || !mini.hidden || !guideModal.hidden || !dailyWin.hidden || !complete.hidden,
+    isOverlayOpen: () => screen !== null || !mini.hidden || !dailyWin.hidden || !complete.hidden,
   };
 }

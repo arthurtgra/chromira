@@ -3,11 +3,13 @@
 Puzzle de luz para celular: toque nos espelhos para girá-los e nos filtros para trocar a cor que passa,
 até cada alvo receber a cor certa.
 
-Peças: emissor, espelho (2 estados, opcionalmente em trilho), divisor de feixe (2 estados: reflete e deixa passar ao mesmo tempo),
-espelho dicroico (reflete só sua cor), filtro (vermelho/verde/azul, 3 estados), prisma (abre branco em R/G/B e recombina R+G+B em branco; opcionalmente em trilho), parede, alvo (pode exigir cor combinada).
-100 fases: 1–19 autorais (`handmade.json`) apresentando todos os recursos com dicas visuais integradas (`src/guide.ts`); 20–100 divididas em 7 capítulos graduais (Espelhos & Cores → Prismas & Síntese → Filtros → Divisores → Dicroicos → Trilhos → Sinfonia Cromática), selecionadas por aproveitamento de espaço 7×9, simetria e ordenadas pela métrica `difficultyScore`.
-Os marcadores no topo (1–5) mostram a dificuldade; a partir de 3, os feixes e prismas ganham difração em arco-íris.
-TypeScript + Vite + Canvas 2D, sem engine. Som sintetizado (Web Audio). PWA instalável e offline. Desafio do Dia (`?daily=1`), Undo/Reset, dica progressiva e modo de símbolos (daltonismo).
+Peças: emissor, espelho (2 estados), divisor de feixe (2 estados: reflete e deixa passar ao mesmo tempo),
+filtro (vermelho/verde/azul, 3 estados), prisma, parede, alvo (pode exigir cor combinada).
+70 fases: 1–10 apresentam espelho, cor e prisma; 11–13 o filtro; depois cinco faixas geradas
+(espelhos → filtro + prisma → tudo → 41–50 alvos de cor combinada, alimentados por lançadores
+diferentes → 51–60 divisor de feixe → 61–70 divisor + espelho + filtro + prisma juntos), cada uma ordenada pela nota de `difficultyScore`.
+Os marcadores no topo (1–5) mostram a dificuldade; a partir de 3, os feixes brancos ganham difração em arco-íris.
+TypeScript + Vite + Canvas 2D, sem engine. Som sintetizado (Web Audio). PWA instalável e offline.
 
 ## Rodar
 

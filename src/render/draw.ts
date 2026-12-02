@@ -763,6 +763,11 @@ export interface PieceView {
   targetFill: (x: number, y: number) => number; // 0..1
   targetReceived: (x: number, y: number) => number; // OR das cores chegando agora
   prismAngle: (ci: number) => number; // ci = índice da célula; direção da ponta (radianos, y para baixo)
+  gateOpen: (id: number) => boolean;
+  bender: (i: number) => { from: number; to: number; k: number }; // polaridade do ímã (0/1) animando
+  charge: (x: number, y: number, ms: number) => number; // 0..1, carga do alvo
+  autoPhase: number; // 0..1 até o próximo giro dos espelhos automáticos
+  darkHit: (x: number, y: number) => boolean; // anti-alvo recebendo luz proibida
   symbols?: boolean; // acessibilidade: exibe rótulos R/G/B nas peças de cor
   hint?: number | null; // índice de peça móvel destacada por dica
   time: number; // segundos
@@ -943,6 +948,83 @@ export function mix(a: string, b: string, k: number): string {
 
 // Trilho da peça arrastável: cápsula contornada cobrindo as células por onde ela desliza, com um pontinho
 // em cada parada. Desenhado por cima dos feixes (senão some quando a luz passa ao longo dele) e por baixo da peça.
+// Peças ligadas (giram juntas): fio pontilhado fino entre elas e um pontinho no centro de cada uma.
+export function drawLinks(ctx: Ctx, l: Layout, cells: Cell[]): void {
+  const K = CONFIG.link;
+  const groups = new Map<number, Cell[]>();
+  for (const c of cells) {
+    const id = c.t === 'mirror' || c.t === 'splitter' || c.t === 'dichroic' ? c.link : undefined;
+    if (id !== undefined) groups.set(id, [...(groups.get(id) ?? []), c]);
+  }
+  ctx.save();
+  for (const [id, g] of groups) {
+    const col = K.colors[id % K.colors.length]!;
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = K.alpha;
+    ctx.lineWidth = K.width;
+    ctx.setLineDash(K.dash);
+    ctx.beginPath();
+    g.forEach((c, i) => (i === 0 ? ctx.moveTo(cx(l, c.x), cy(l, c.y)) : ctx.lineTo(cx(l, c.x), cy(l, c.y))));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = col;
+    for (const c of g) {
+      ctx.beginPath();
+      ctx.arc(cx(l, c.x), cy(l, c.y), K.dotR * l.cell, 0, TAU);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+// Fibra óptica: tubo curvo entre as duas pontas; com luz passando, brilha na cor dela.
+export function drawFibers(ctx: Ctx, l: Layout, cells: Cell[], plan: BeamPlan, front: Front): void {
+  const F = CONFIG.fiber;
+  const pairs = new Map<number, Extract<Cell, { t: 'fiber' }>[]>();
+  for (const c of cells) if (c.t === 'fiber') pairs.set(c.pair, [...(pairs.get(c.pair) ?? []), c]);
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const [, ends] of pairs) {
+    const [a, b] = ends;
+    if (!a || !b) continue;
+    const k = F.bend * l.cell;
+    const back = (c: Extract<Cell, { t: 'fiber' }>): [number, number] => [-DELTA[c.dir][0], -DELTA[c.dir][1]];
+    const [ax, ay] = [cx(l, a.x), cy(l, a.y)];
+    const [bx, by] = [cx(l, b.x), cy(l, b.y)];
+    const [abx, aby] = back(a);
+    const [bbx, bby] = back(b);
+    const curve = (): void => {
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.bezierCurveTo(ax + abx * k, ay + aby * k, bx + bbx * k, by + bby * k, bx, by);
+    };
+    ctx.strokeStyle = F.tube;
+    ctx.lineWidth = F.width * l.cell;
+    curve();
+    ctx.stroke();
+    // Luz dentro: cor de quem chegou à boca (trecho terminando numa das pontas, já alcançado pela frente).
+    let lit = 0;
+    for (const p of plan.pieces) {
+      if (!reachedEnd(p, front)) continue;
+      if ((p.x2 === a.x && p.y2 === a.y) || (p.x2 === b.x && p.y2 === b.y)) lit |= p.color;
+    }
+    if (lit) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = CONFIG.colors[lit as Color];
+      for (const [w, al] of F.glow) {
+        ctx.globalAlpha = al;
+        ctx.lineWidth = w * l.cell;
+        curve();
+        ctx.stroke();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.restore();
+}
+
 // segments = luz visível: trilho com luz passando por cima ganha contraste (fica nítido sobre o feixe).
 export function drawRails(ctx: Ctx, l: Layout, cells: Cell[], segments: Segment[] = []): void {
   const R = CONFIG.rail;
@@ -1026,6 +1108,21 @@ export function drawPieces(ctx: Ctx, l: Layout, cells: Cell[], view: PieceView):
         ctx.lineWidth = 1;
         ctx.stroke();
         ctx.restore();
+        if (cell.auto) {
+          // Automático: anel fino em volta que vai se fechando até o próximo giro.
+          const A = CONFIG.auto;
+          ctx.globalAlpha = 0.25;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(x, y, A.ring * c, 0, TAU);
+          ctx.stroke();
+          ctx.globalAlpha = 0.85;
+          ctx.strokeStyle = A.color;
+          ctx.beginPath();
+          ctx.arc(x, y, A.ring * c, -Math.PI / 2, -Math.PI / 2 + TAU * view.autoPhase);
+          ctx.stroke();
+        }
         ctx.globalAlpha = 1;
         ctx.strokeStyle = p.color;
         ctx.lineWidth = p.stroke;
@@ -1136,9 +1233,310 @@ export function drawPieces(ctx: Ctx, l: Layout, cells: Cell[], view: PieceView):
         ctx.lineWidth = p.stroke;
         break;
       }
+      case 'bender': {
+        // Ímã: ferradura com polos vermelho e azul e uma seta curva mostrando para que lado a luz vira.
+        // Trocar a polaridade espelha a ferradura (a seta inverte) com uma transição curta.
+        const B = CONFIG.bender;
+        const st = view.bender(pi++);
+        const flip = st.from + (st.to - st.from) * st.k; // 0 = esquerda, 1 = direita
+        const sx = 1 - 2 * flip;
+        const r = B.radius * c;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(sx === 0 ? 0.001 : sx, 1);
+        ctx.lineCap = 'round';
+        ctx.lineWidth = B.width * c;
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath();
+        ctx.arc(0, 0, r, Math.PI * 0.75, Math.PI * 2.25);
+        ctx.stroke();
+        for (const [ang, col] of [[Math.PI * 0.75, CONFIG.colors[1]], [Math.PI * 2.25, CONFIG.colors[4]]] as const) {
+          ctx.strokeStyle = col;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, ang - 0.12, ang + 0.12);
+          ctx.stroke();
+        }
+        // Seta curva (virando à esquerda no referencial da peça).
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+        const ar = r * 0.45;
+        ctx.beginPath();
+        ctx.arc(0, 0, ar, Math.PI * 0.1, Math.PI * 1.1, true);
+        ctx.stroke();
+        const ex = Math.cos(Math.PI * 1.1) * ar;
+        const ey = Math.sin(Math.PI * 1.1) * ar;
+        ctx.beginPath();
+        ctx.moveTo(ex - ar * 0.35, ey - ar * 0.05);
+        ctx.lineTo(ex, ey);
+        ctx.lineTo(ex + ar * 0.1, ey - ar * 0.4);
+        ctx.stroke();
+        ctx.restore();
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.stroke;
+        break;
+      }
+      case 'combiner': {
+        // Lente que funde: anel de vidro com uma seta apontando a saída; gira de 90° em 90°.
+        const a = view.mirrorAngle(pi++) - Math.PI / 2;
+        const r = CONFIG.combiner.radius * c;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, 'rgba(255,255,255,0.28)');
+        g.addColorStop(1, 'rgba(255,255,255,0.05)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, TAU);
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(a);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.35, -r * 0.45);
+        ctx.lineTo(r * 0.55, 0);
+        ctx.lineTo(-r * 0.35, r * 0.45);
+        ctx.stroke();
+        ctx.restore();
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.stroke;
+        break;
+      }
+      case 'shifter': {
+        // Cristal: losango de vidro com três pontinhos R, G, B girando devagar (a cor muda ao passar).
+        const r = CONFIG.shifter.radius * c;
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const t = (k * TAU) / 6 + Math.PI / 6;
+          ctx.lineTo(x + Math.cos(t) * r, y + Math.sin(t) * r);
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(255,255,255,0.1)';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+        ctx.stroke();
+        const spin = view.time * CONFIG.shifter.spin;
+        ([1, 2, 4] as const).forEach((col, k) => {
+          const t = spin + (k * TAU) / 3;
+          ctx.fillStyle = CONFIG.colors[col];
+          ctx.beginPath();
+          ctx.arc(x + Math.cos(t) * r * 0.45, y + Math.sin(t) * r * 0.45, r * 0.16, 0, TAU);
+          ctx.fill();
+        });
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.stroke;
+        break;
+      }
+      case 'diode': {
+        // Diodo: placa fina atravessada por uma seta no sentido em que a luz pode passar.
+        const [ddx, ddy] = DELTA[cell.dir];
+        const a = Math.atan2(ddy, ddx);
+        const r = CONFIG.diode.size * c;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(a);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.6, -r);
+        ctx.lineTo(r * 0.4, 0);
+        ctx.lineTo(-r * 0.6, r);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(r * 0.55, -r);
+        ctx.lineTo(r * 0.55, r);
+        ctx.stroke();
+        ctx.restore();
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.stroke;
+        break;
+      }
+      case 'portal': {
+        // Portal: anel duplo na cor do par, miolo escuro (a luz some aqui e reaparece no outro).
+        const col = CONFIG.portal.colors[cell.pair % CONFIG.portal.colors.length]!;
+        const r = CONFIG.portal.radius * c;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, 'rgba(5,5,10,0.95)');
+        g.addColorStop(0.7, 'rgba(5,5,10,0.85)');
+        g.addColorStop(1, col);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.globalAlpha = 0.5;
+        ctx.beginPath();
+        ctx.arc(x, y, r * 0.55, 0, TAU);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.stroke;
+        break;
+      }
+      case 'sensor': {
+        // Sensor: losango na sua cor; aceso, preenche e brilha (abre as portas de mesmo número).
+        const col = CONFIG.colors[cell.color];
+        const r = CONFIG.sensor.size * c;
+        const on = (view.targetReceived(cell.x, cell.y) & cell.color) === cell.color;
+        ctx.beginPath();
+        ctx.moveTo(x, y - r);
+        ctx.lineTo(x + r, y);
+        ctx.lineTo(x, y + r);
+        ctx.lineTo(x - r, y);
+        ctx.closePath();
+        if (on) {
+          ctx.shadowColor = col;
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = col;
+          ctx.globalAlpha = 0.85;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.globalAlpha = 1;
+        }
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.stroke;
+        break;
+      }
+      case 'gate': {
+        // Porta: bloco com grade de barras na cor do sensor dela; aberta, só o contorno tracejado.
+        const sensor = cells.find((q) => q.t === 'sensor' && q.gate === cell.id);
+        const col = sensor?.t === 'sensor' ? CONFIG.colors[sensor.color] : '#ffffff';
+        const s = p.wallSize * c;
+        const open = view.gateOpen(cell.id);
+        ctx.beginPath();
+        ctx.roundRect(x - s / 2, y - s / 2, s, s, s * 0.16);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.5;
+        if (open) {
+          ctx.globalAlpha = 0.35;
+          ctx.setLineDash([4, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          ctx.fillStyle = CONFIG.emitter.fill;
+          ctx.fill();
+          ctx.globalAlpha = 0.9;
+          ctx.stroke();
+          ctx.globalAlpha = 0.7;
+          ctx.beginPath();
+          for (let k = 1; k <= 3; k++) {
+            const bx = x - s / 2 + (s * k) / 4;
+            ctx.moveTo(bx, y - s * 0.32);
+            ctx.lineTo(bx, y + s * 0.32);
+          }
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.stroke;
+        break;
+      }
+      case 'dark': {
+        // Anti-alvo: buraco escuro com anel tracejado na cor proibida (branco = qualquer luz) e um traço
+        // cortando. Atingido: o anel pisca forte, a fase não fecha enquanto a luz chegar aqui.
+        const col = cell.color === undefined ? '#ffffff' : CONFIG.colors[cell.color];
+        const r = p.ringRadius * c;
+        const hit = view.darkHit(cell.x, cell.y);
+        ctx.fillStyle = 'rgba(3,3,6,0.92)';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = hit ? 2.5 : 1.5;
+        ctx.globalAlpha = hit ? 0.6 + 0.4 * Math.sin(view.time * 20) : 0.75;
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(x - r * 0.55, y + r * 0.55);
+        ctx.lineTo(x + r * 0.55, y - r * 0.55);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.stroke;
+        break;
+      }
       case 'target': {
         drawTarget(ctx, x, y, p.ringRadius * c, cell.color, view.targetReceived(cell.x, cell.y), view.targetFill(cell.x, cell.y), view.time);
+        if (cell.charge) {
+          // Carga: quatro tracinhos em volta (marca de alvo que precisa de tempo) e um arco que enche.
+          const R = p.ringRadius * c * 1.35;
+          const col = CONFIG.colors[cell.color];
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.5;
+          ctx.globalAlpha = 0.5;
+          for (let k = 0; k < 4; k++) {
+            const t = (k * Math.PI) / 2 + Math.PI / 4;
+            ctx.beginPath();
+            ctx.moveTo(x + Math.cos(t) * R, y + Math.sin(t) * R);
+            ctx.lineTo(x + Math.cos(t) * R * 1.15, y + Math.sin(t) * R * 1.15);
+            ctx.stroke();
+          }
+          const k = view.charge(cell.x, cell.y, cell.charge);
+          if (k > 0) {
+            ctx.globalAlpha = 0.9;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + TAU * k);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+          ctx.lineWidth = p.stroke;
+        }
         ctx.strokeStyle = p.color;
+        break;
+      }
+      case 'well': {
+        // Lente gravitacional: miolo escuro com anéis finos que se apertam para o centro (puxa a luz).
+        const W2 = CONFIG.well;
+        const r = W2.radius * c;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, 'rgba(0,0,0,1)');
+        g.addColorStop(0.55, 'rgba(10,6,24,0.9)');
+        g.addColorStop(1, 'rgba(120,90,255,0.0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, TAU);
+        ctx.fill();
+        ctx.strokeStyle = W2.color;
+        ctx.lineWidth = 1;
+        for (let k = 1; k <= 3; k++) {
+          const pulse = (view.time * W2.speed + k / 3) % 1; // anéis encolhendo devagar até o centro
+          ctx.globalAlpha = 0.5 * pulse;
+          ctx.beginPath();
+          ctx.arc(x, y, r * (1 - pulse * 0.7), 0, TAU);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.stroke;
+        break;
+      }
+      case 'fiber': {
+        // Ponta da fibra: boca em U aberta para a direção dir (por onde a luz entra e sai).
+        const [ddx, ddy] = DELTA[cell.dir];
+        const a = Math.atan2(ddy, ddx);
+        const r = CONFIG.fiber.mouth * c;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(a);
+        ctx.strokeStyle = CONFIG.fiber.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(r, -r);
+        ctx.lineTo(-r * 0.6, -r);
+        ctx.arc(-r * 0.6, 0, r, -Math.PI / 2, Math.PI / 2, true);
+        ctx.lineTo(r, r);
+        ctx.stroke();
+        ctx.restore();
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = p.stroke;
         break;
       }
       case 'emitter':
@@ -1200,7 +1598,9 @@ export function drawPieces(ctx: Ctx, l: Layout, cells: Cell[], view: PieceView):
       drawHintRing(ctx, x, y, c, view.time);
     }
     if (view.symbols) {
-      if (cell.t === 'target' || cell.t === 'emitter' || cell.t === 'dichroic') {
+      if (cell.t === 'target' || cell.t === 'emitter' || cell.t === 'sensor' || cell.t === 'dichroic') {
+        drawColorTag(ctx, x, y + c * 0.36, c, cell.color);
+      } else if (cell.t === 'dark' && cell.color !== undefined) {
         drawColorTag(ctx, x, y + c * 0.36, c, cell.color);
       } else if (cell.t === 'filter') {
         const f = view.filterColor(pieceStart);

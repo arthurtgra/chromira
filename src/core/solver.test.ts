@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generate, type GenOptions } from './generate.ts';
-import { countSolutions, difficultyMetrics, difficultyScore, hintPiece, qualityMetrics, searchSpace, solve } from './solver.ts';
+import { countSolutions, difficultyScore, hintPiece, searchSpace, solve } from './solver.ts';
 import { mirrorCount, startRots, trace } from './trace.ts';
 import type { Level } from './types.ts';
 
@@ -50,13 +50,25 @@ describe('solver', () => {
     );
   });
 
-  it('measures prism recombination, coverage and symmetry', () => {
-    const lv = generate(20000, { pattern: 'prismCycle', mirrors: 6, minMoves: 5, candidates: 4 });
-    const dm = difficultyMetrics(lv);
-    const qm = qualityMetrics(lv);
-    expect(dm.prismCombines).toBeGreaterThanOrEqual(1);
-    expect(qm.coverage).toBeGreaterThan(22);
-    expect(qm.symmetry).toBeGreaterThan(20);
+  it('groups auto mirrors in lockstep', () => {
+    // Dois espelhos automáticos começam em 0,0 e giram sempre juntos (0,0 <-> 1,1).
+    // Uma fase que exigiria [0, 1] é impossível no jogo real.
+    const impossible: Level = {
+      id: 99,
+      w: 7,
+      h: 9,
+      start: [0, 0],
+      cells: [
+        { x: 0, y: 2, t: 'emitter', dir: 'E', color: 1 },
+        { x: 2, y: 2, t: 'mirror', auto: true },
+        { x: 2, y: 0, t: 'target', color: 1 }, // precisa de rot 0
+        { x: 0, y: 6, t: 'emitter', dir: 'E', color: 2 },
+        { x: 2, y: 6, t: 'mirror', auto: true },
+        { x: 2, y: 8, t: 'target', color: 2 }, // precisa de rot 1
+      ],
+    };
+    expect(searchSpace(impossible)).toBe(2);
+    expect(solve(impossible)).toBeNull();
   });
 
   it('hintPiece points to an essential piece that needs changing (not decoys)', () => {
