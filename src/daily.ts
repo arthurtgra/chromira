@@ -4,16 +4,16 @@ import { difficultyScore, minMoves, solve } from './core/solver.ts';
 import type { Color, Level } from './core/types.ts';
 
 const PROFILES: GenOptions[] = [
-  { mirrors: 6, beams: 2, filters: 1, prism: true, decoys: 1, minMoves: 5 },
-  { mirrors: 6, beams: 2, merge: 1, mergeMirrors: 2, dichroics: 1, decoys: 1, minMoves: 5 },
-  { mirrors: 6, beams: 2, splitters: 1, filters: 1, decoys: 1, minMoves: 5 },
-  { mirrors: 6, beams: 2, slider: 'mirror', dichroics: 1, decoys: 1, minMoves: 5 },
-  { mirrors: 7, beams: 2, portals: 1, filters: 1, decoys: 1, minMoves: 6 },
-  { mirrors: 6, beams: 2, gates: 1, prism: true, decoys: 1, minMoves: 5 },
-  { mirrors: 7, beams: 2, prism: true, splitters: 1, decoys: 1, minMoves: 6 },
+  { mirrors: 5, beams: 2, filters: 1, prism: true, minMoves: 5, pattern: 'prismCycle', candidates: 2 },
+  { mirrors: 5, beams: 2, filters: 1, minMoves: 5, pattern: 'prismRecombine', candidates: 2 },
+  { mirrors: 5, beams: 2, splitters: 1, filters: 1, minMoves: 5, pattern: 'symmetric', candidates: 2 },
+  { mirrors: 5, beams: 2, slider: 'mirror', dichroics: 1, minMoves: 5, pattern: 'organic', candidates: 2 },
+  { mirrors: 6, beams: 2, dichroics: 1, prism: true, minMoves: 5, pattern: 'bus', candidates: 2 },
+  { mirrors: 5, beams: 2, merge: 1, mergeMirrors: 2, filters: 1, minMoves: 5, pattern: 'symmetric', candidates: 2 },
+  { mirrors: 5, beams: 2, prism: true, splitters: 1, minMoves: 5, pattern: 'prismRecombine', candidates: 2 },
 ];
 
-const THRESHOLDS = [6, 11, 16, 21];
+const THRESHOLDS = [10, 17, 23, 30];
 
 export function todayKey(now: Date = new Date()): string {
   const y = now.getFullYear();
@@ -46,7 +46,7 @@ export function dailyLevel(dateKey: string = todayKey()): { level: Level; par: n
       // tenta a próxima semente derivada deterministicamente
     }
   }
-  const fallback = generate(seed, { mirrors: 5, beams: 2, filters: 1, minMoves: 4 }, 0);
+  const fallback = generate(seed, { mirrors: 5, beams: 2, filters: 1, minMoves: 4, candidates: 4 }, 0);
   fallback.difficulty = 3;
   const sol = solve(fallback);
   return { level: fallback, par: sol ? minMoves(fallback, sol) : 0 };

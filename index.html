@@ -55,11 +55,19 @@
         </svg>
       </button>
     </div>
+    <div id="tip" hidden>
+      <div class="tip-icon" id="tip-icon"></div>
+      <div class="tip-body">
+        <div class="tip-title" id="tip-title"></div>
+        <div class="tip-text" id="tip-text"></div>
+      </div>
+    </div>
     <div id="mini" hidden>
       <nav class="panel" id="mini-panel">
         <button data-go="close">Resume</button>
         <button data-go="home">Home</button>
         <button data-go="levels">Levels</button>
+        <button id="guide-btn" type="button">Guide</button>
         <button id="symbols-btn" type="button">Symbols: Off</button>
       </nav>
       <form class="panel" id="dev-panel" hidden autocomplete="off">
@@ -68,6 +76,14 @@
         <button type="submit"></button>
         <button type="button" class="dev-back">Back</button>
       </form>
+    </div>
+
+    <div id="guide" class="modal" hidden>
+      <div class="panel guide-panel">
+        <h3>Light Guide</h3>
+        <div class="guide-list" id="guide-list"></div>
+        <button type="button" id="guide-close">Close</button>
+      </div>
     </div>
 
     <div id="daily-win" class="modal" hidden>

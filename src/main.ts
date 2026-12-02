@@ -143,6 +143,7 @@ function updateControls(): void {
   undoBtn.disabled = !game.canUndo;
   resetBtn.disabled = !game.canReset;
   hintBtn.disabled = game.editing || game.won;
+  menu.syncTip();
 }
 game.onState = updateControls;
 updateControls();
@@ -177,6 +178,9 @@ window.addEventListener('keydown', (e) => {
   } else if (k === 'h') {
     game.synth.unlock();
     game.requestHint();
+  } else if (e.key === '?') {
+    game.synth.uiTap();
+    menu.openGuide();
   } else if (e.key === 'ArrowLeft' && !game.isDaily && !game.editing && !game.won && game.current > 0) {
     game.synth.uiTap();
     game.load(game.current - 1);

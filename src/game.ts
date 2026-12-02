@@ -1,7 +1,7 @@
 import { Synth } from './audio/synth.ts';
 import { CONFIG } from './config.ts';
 import { hintPiece } from './core/solver.ts';
-import { baseStates, isPiece, key, linkOf, pieces, placeCells, posOf, railOf, rotOf, startRots, trace } from './core/trace.ts';
+import { baseStates, isPiece, key, pieces, placeCells, posOf, railOf, rotOf, startRots, trace } from './core/trace.ts';
 import type { Cell, Color, Level, Rots, Segment, TraceResult } from './core/types.ts';
 import { cellAt } from './input.ts';
 import { arrived, cut, extendToObstacles, planBeams, reachedEnd, segLen, visibleSegments, type BeamPiece, type BeamPlan } from './render/beams.ts';
@@ -13,8 +13,6 @@ import {
   drawImpacts,
   drawPrismGlow,
   drawRails,
-  drawLinks,
-  drawFibers,
   drawWinWave,
   mix,
   type BeamStyle,
@@ -52,8 +50,6 @@ export class Game {
   private history: Rots[] = [];
   private moves = 0;
   private hintIdx: number | null = null;
-  private prevOpen = new Set<number>();
-  private prevDark = new Set<string>();
   private daily: { date: string; par: number } | null = null;
   private anims: Anim[] = [];
   private now = 0;
@@ -71,7 +67,6 @@ export class Game {
   private prismSoundAt = -Infinity;
   private prismAngle = new Map<number, { cur: number; to: number }>(); // por índice em level.cells; // ponta do prisma virada para a luz que chega
   private wonAt: number | null = null;
-  private autoAt = 0; // último giro dos espelhos automáticos
   private waves: WaveOrigin[] = [];
   private replayAt = Infinity; // quando o pulso de vitória começa a caminhar
   private pulseAt = Infinity;
@@ -81,7 +76,7 @@ export class Game {
   private readonly levels: Level[];
   readonly done = new Set<number>();
   symbols = false; // acessibilidade: marcadores R/G/B nas peças de cor
-  paused = false; // menu aberto: congela espelhos automáticos
+  paused = false; // menu aberto
   onWin: (() => void) | null = null;
   onLoad: (() => void) | null = null;
   onState: (() => void) | null = null;
@@ -119,8 +114,6 @@ export class Game {
     this.moves = 0;
     this.hintIdx = null;
     this.result = trace(this.level, this.rots);
-    this.prevOpen = new Set(this.result.open);
-    this.prevDark = new Set(this.result.dark);
     this.prismAngle = new Map();
     this.aimPrisms(true);
     this.litAt = new Map();
@@ -130,7 +123,6 @@ export class Game {
     this.fades = [];
     this.loadedAt = this.now;
     this.wonAt = null;
-    this.autoAt = this.now;
     this.replayAt = Infinity;
     this.pulseAt = Infinity;
     this.nextAt = Infinity;
@@ -146,14 +138,7 @@ export class Game {
     this.pieceCells = pieces(this.level);
     this.anims = this.rots.map((r, i) => {
       const c = this.pieceCells[i]!;
-      const v =
-        c.t === 'filter' || c.t === 'bender'
-          ? rotOf(c, r)
-          : c.t === 'combiner'
-            ? rotOf(c, r) * QUARTER
-            : rotOf(c, r) === 0
-              ? -QUARTER / 2
-              : QUARTER / 2;
+      const v = c.t === 'filter' ? rotOf(c, r) : rotOf(c, r) === 0 ? -QUARTER / 2 : QUARTER / 2;
       return { from: v, to: v, at: -Infinity };
     });
     this.slide = this.rots.map((r, i) => posOf(this.pieceCells[i]!, r));
@@ -265,10 +250,7 @@ export class Game {
     if (!c) return false;
     if (this.editing) return true;
     const placed = placeCells(this.level, this.rots).filter(isPiece);
-    const i = placed.findIndex((m) => m.x === c.x && m.y === c.y);
-    if (i < 0) return false;
-    const cell = this.pieceCells[i]!;
-    return !(cell.t === 'mirror' && cell.auto);
+    return placed.some((m) => m.x === c.x && m.y === c.y);
   }
 
   undo(): boolean {
@@ -312,7 +294,6 @@ export class Game {
   private applyRotsAnimated(target: Rots): void {
     for (let j = 0; j < this.pieceCells.length; j++) {
       const cell = this.pieceCells[j]!;
-      if (cell.t === 'mirror' && cell.auto) continue; // mantém a fase atual do espelho automático
       const next = target[j] ?? 0;
       if (next === this.rots[j]) continue;
       const oldRot = rotOf(cell, this.rots[j]!);
@@ -320,10 +301,10 @@ export class Game {
       this.rots[j] = next;
       if (oldRot !== newRot) {
         const a = this.anims[j]!;
-        if (cell.t === 'filter' || cell.t === 'bender') {
+        if (cell.t === 'filter') {
           this.anims[j] = { from: a.to, to: newRot, at: this.now };
         } else {
-          const to = cell.t === 'combiner' ? newRot * QUARTER : newRot === 0 ? -QUARTER / 2 : QUARTER / 2;
+          const to = newRot === 0 ? -QUARTER / 2 : QUARTER / 2;
           this.anims[j] = { from: this.animValue(a, CONFIG.mirrorSpinMs), to, at: this.now };
         }
       }
@@ -341,7 +322,6 @@ export class Game {
     const i = placed.findIndex((m) => m.x === c.x && m.y === c.y);
     if (i < 0) return;
     const cell = this.pieceCells[i]!;
-    if (cell.t === 'mirror' && cell.auto) return; // gira sozinho
     if (railOf(cell)) this.drag = { i, px, py, moved: false, snap: [...this.rots], recorded: false };
     else this.rotate(i);
   }
@@ -381,9 +361,7 @@ export class Game {
     this.history.push([...this.rots]);
     this.moves++;
     this.hintIdx = null;
-    const link = linkOf(this.pieceCells[i]!);
-    const group = link === undefined ? [i] : this.pieceCells.flatMap((c, j) => (linkOf(c) === link ? [j] : []));
-    this.turn(group);
+    this.turn(i);
     const cell = this.pieceCells[i]!;
     if (cell.t !== 'filter') this.synth.turn();
     else this.synth.filter(rotOf(cell, this.rots[i]!));
@@ -392,43 +370,23 @@ export class Game {
     this.onState?.();
   }
 
-  // Espelhos automáticos: viram juntos a cada período, sem som de toque.
-  private flipAutos(): void {
-    const autos = this.pieceCells.flatMap((c, j) => (c.t === 'mirror' && c.auto ? [j] : []));
-    if (autos.length === 0 || this.wonAt !== null || this.editing || this.paused) return;
-    if (this.now - this.autoAt < CONFIG.auto.periodMs) return;
-    this.autoAt = this.now;
-    this.turn(autos);
-    this.retrace();
-  }
-
-  // Avança o estado (e a animação) das peças.
-  private turn(group: number[]): void {
-    for (const j of group) {
-      const cell = this.pieceCells[j]!;
-      const s = this.rots[j]!;
-      const r = rotOf(cell, s);
-      this.rots[j] = s - r + ((r + 1) % baseStates(cell));
-      const a = this.anims[j]!;
-      if (cell.t === 'bender') {
-        this.anims[j] = { from: a.to, to: this.rots[j]!, at: this.now };
-      } else if (cell.t !== 'filter') {
-        this.anims[j] = { from: this.animValue(a, CONFIG.mirrorSpinMs), to: a.to + QUARTER, at: this.now };
-      } else {
-        this.anims[j] = { from: a.to, to: this.rots[j]!, at: this.now };
-      }
+  // Avança o estado (e a animação) da peça.
+  private turn(j: number): void {
+    const cell = this.pieceCells[j]!;
+    const s = this.rots[j]!;
+    const r = rotOf(cell, s);
+    this.rots[j] = s - r + ((r + 1) % baseStates(cell));
+    const a = this.anims[j]!;
+    if (cell.t !== 'filter') {
+      this.anims[j] = { from: this.animValue(a, CONFIG.mirrorSpinMs), to: a.to + QUARTER, at: this.now };
+    } else {
+      this.anims[j] = { from: a.to, to: this.rots[j]!, at: this.now };
     }
   }
 
   private retrace(): void {
     const before = visibleSegments(this.plan, this.fronts());
     this.result = trace(this.level, this.rots);
-    if (!this.quiet && !this.editing) {
-      if (this.result.open.some((id) => !this.prevOpen.has(id))) this.synth.gateOpen();
-      if (this.result.dark.some((k) => !this.prevDark.has(k))) this.synth.darkHit();
-    }
-    this.prevOpen = new Set(this.result.open);
-    this.prevDark = new Set(this.result.dark);
     this.aimPrisms(false);
     this.plan = this.planAll(before, this.beamSegments(), CONFIG.beam.turnSpeed);
     this.quiet = false;
@@ -462,9 +420,7 @@ export class Game {
       // Mais de uma luz chegando ao mesmo ponto (prisma que se abre quando as cores se juntam): espera a
       // última chegar.
       const arrive = (q: BeamPiece): number => q.at + (q.len - q.known) / this.beamV;
-      let preds = p.known > 0 || p.d0 === 0 ? [] : done.filter((q) => q.x2 === p.x1 && q.y2 === p.y1 && from(q));
-      if (preds.length === 0 && p.known === 0 && p.d0 !== 0)
-        preds = done.filter((q) => from(q) && this.portalPair(q.x2, q.y2) === key(p.x1, p.y1));
+      const preds = p.known > 0 || p.d0 === 0 ? [] : done.filter((q) => q.x2 === p.x1 && q.y2 === p.y1 && from(q));
       p.at = preds.length > 0 ? Math.max(...preds.map(arrive)) : this.now;
       done.push(p);
     }
@@ -491,7 +447,6 @@ export class Game {
     const sk = 1 - Math.exp((-CONFIG.slideRate * dtMs) / 1000);
     this.slide = this.slide.map((v, i) => v + (posOf(this.pieceCells[i]!, this.rots[i]!) - v) * sk);
     this.fades = this.fades.filter((f) => this.retracted(f) < segLen(f.seg));
-    this.flipAutos();
 
     // Faíscas: onde a luz já chegou num obstáculo, ricocheteiam de volta (contra a direção do feixe).
     // Faísca assim que a ponta da luz encosta no obstáculo (um pouco antes do fim exato do trecho,
@@ -572,13 +527,7 @@ export class Game {
     // Vitória assim que o último alvo acende: não espera o resto da luz (ramos indo para paredes ou
     // para fora da grade) terminar de crescer.
     const targets = this.level.cells.filter((c) => c.t === 'target');
-    // Alvo com carga precisa estar aceso há charge ms seguidos.
-    const allLit =
-      targets.length > 0 &&
-      targets.every((t) => {
-        const at = this.litAt.get(key(t.x, t.y));
-        return at !== undefined && (t.t !== 'target' || !t.charge || this.now - at >= t.charge);
-      });
+    const allLit = targets.length > 0 && targets.every((t) => this.litAt.has(key(t.x, t.y)));
     if (this.result.solved && allLit && this.wonAt === null && !this.editing) this.win();
 
   }
@@ -606,8 +555,6 @@ export class Game {
     drawBeams(ctx, l, this.plan, front, fading, style);
     const got = arrived(this.plan, this.fronts(CONFIG.piece.ringRadius));
     drawRails(ctx, l, this.level.cells, seen);
-    drawLinks(ctx, l, this.drawnCells());
-    drawFibers(ctx, l, this.level.cells, this.plan, this.fronts());
     drawPieces(ctx, l, this.drawnCells(), {
       mirrorAngle: (i) => this.animValue(this.anims[i]!, CONFIG.mirrorSpinMs),
       filterColor: (i) => {
@@ -619,18 +566,7 @@ export class Game {
         return at === undefined ? 0 : easeOut(clamp01((this.now - at) / CONFIG.targetFillMs));
       },
       targetReceived: (x, y) => got[key(x, y)] ?? 0,
-      charge: (x, y, ms) => {
-        const at = this.litAt.get(key(x, y));
-        return at === undefined ? 0 : clamp01((this.now - at) / ms);
-      },
-      autoPhase: clamp01((this.now - this.autoAt) / CONFIG.auto.periodMs),
       prismAngle: (ci) => this.prismAngle.get(ci)?.cur ?? -QUARTER,
-      gateOpen: (id) => this.result.open.includes(id),
-      bender: (i) => {
-        const a = this.anims[i]!;
-        return { from: a.from, to: a.to, k: easeOut(clamp01((this.now - a.at) / CONFIG.filterSwapMs)) };
-      },
-      darkHit: (x, y) => this.result.dark.includes(key(x, y)),
       symbols: this.symbols,
       hint: this.hintIdx,
       time: this.now / 1000,
@@ -766,19 +702,11 @@ export class Game {
     });
   }
 
-  // Outro portal do par do portal em (x, y), como "x,y".
-  private portalPair(x: number, y: number): string | undefined {
-    const c = this.level.cells.find((q) => (q.t === 'portal' || q.t === 'fiber') && q.x === x && q.y === y);
-    if (c?.t !== 'portal' && c?.t !== 'fiber') return undefined;
-    const q = this.level.cells.find((o) => o !== c && o.t === c.t && o.pair === c.pair);
-    return q && key(q.x, q.y);
-  }
-
   private beamSegments(): Segment[] {
     const E = CONFIG.emitter.body;
     const W = CONFIG.piece.wallSize / 2;
     const { segs, hits } = extendToObstacles(this.result.segments, this.level.cells, (c) =>
-      c.t === 'wall' || c.t === 'gate' ? W : c.t === 'emitter' ? E : c.t === 'diode' ? CONFIG.diode.half : 0.5,
+      c.t === 'wall' ? W : c.t === 'emitter' ? E : 0.5,
     );
     this.hits = segs.flatMap((s, i) =>
       hits[i] ? [{ x: s.x2, y: s.y2, dx: Math.sign(s.x2 - s.x1), dy: Math.sign(s.y2 - s.y1), color: s.color }] : [],
