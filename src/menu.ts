@@ -1,6 +1,5 @@
 import type { Game } from './game.ts';
 import { difficultyHue } from './config.ts';
-import { logoSvg } from './logo.ts';
 
 type Screen = 'home' | 'levels' | null;
 
@@ -20,7 +19,7 @@ export function setupMenu(game: Game, startOnHome: boolean, mark?: (i: number) =
   const menuBtn = $<HTMLButtonElement>('#menu-btn');
   const grid = $<HTMLElement>('#grid');
   let screen: Screen = null;
-  $('#logo').innerHTML = logoSvg();
+  $('#logo').innerHTML = `<img src="${import.meta.env.BASE_URL}logo.webp" alt="" width="640" height="640" decoding="async" />`;
   let back: Screen = null;
 
   const syncPause = (): void => {

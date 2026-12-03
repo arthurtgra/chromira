@@ -52,7 +52,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
-      includeAssets: ['icon-192.png', 'icon-512.png'],
+      includeAssets: ['icon-192.png', 'icon-512.png', 'logo.webp', 'favicon.png'],
       manifest: {
         name: 'Chromira',
         short_name: 'Chromira',
@@ -66,10 +66,10 @@ export default defineConfig({
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
-          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: 'icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,json,woff2}'], globIgnores: ['google*.html'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,png,svg,webp,json,woff2}'], globIgnores: ['google*.html'] },
     }),
   ],
   test: { include: ['src/**/*.test.ts'] },

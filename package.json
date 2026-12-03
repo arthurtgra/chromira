@@ -11,8 +11,7 @@
     "test:run": "vitest run",
     "check-levels": "node scripts/check-levels.ts",
     "design-levels": "node scripts/design-levels.ts",
-    "intros": "node scripts/intros.ts",
-    "icons": "node scripts/make-icons.ts"
+    "intros": "node scripts/intros.ts"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
