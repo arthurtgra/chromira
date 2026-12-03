@@ -847,7 +847,17 @@ export class Game {
   private aimPrisms(instant: boolean): void {
     for (const [k, c] of placeCells(this.level, this.rots).entries()) {
       if (c.t !== 'prism') continue;
-      const inc = this.result.segments.find((s) => s.x2 === c.x && s.y2 === c.y);
+      const incs = this.result.segments.filter((s) => s.x2 === c.x && s.y2 === c.y && (s.x1 !== s.x2 || s.y1 !== s.y2));
+      // Três cores juntando: a ponta vira para a luz que segue no sentido da saída, então a face reta
+      // (oposta à ponta) fica de frente para onde sai a branca.
+      // O sentido que falta entre as três luzes é o oposto da saída; a luz que segue no sentido da saída
+      // é a que entra pelo lado oposto a ela.
+      const dirOf = (s: Segment): string => `${Math.sign(s.x2 - s.x1)},${Math.sign(s.y2 - s.y1)}`;
+      const ds = new Set(incs.map(dirOf));
+      const missing = ['1,0', '-1,0', '0,1', '0,-1'].find((d) => !ds.has(d));
+      const exit = missing?.split(',').map((v) => String(-Number(v))).join(',');
+      const combined = this.result.combined.includes(key(c.x, c.y)) && ds.size === 3;
+      const inc = (combined && incs.find((s) => dirOf(s) === exit)) || incs[0];
       const cur = this.prismAngle.get(k)?.cur ?? -QUARTER;
       if (!inc) {
         this.prismAngle.set(k, { cur, to: this.prismAngle.get(k)?.to ?? cur });

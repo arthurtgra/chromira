@@ -222,6 +222,22 @@ describe('trace', () => {
     expect(r.segments.filter((s) => s.x1 === 3 && s.y1 === 3).map((s) => s.color)).toEqual([7]);
   });
 
+  it('a mixed side (red+blue) does not recombine into white: each light passes straight', () => {
+    const r = trace(
+      level([
+        { x: 0, y: 3, t: 'emitter', dir: 'E', color: 5 },
+        { x: 3, y: 0, t: 'emitter', dir: 'S', color: 2 },
+        { x: 6, y: 3, t: 'emitter', dir: 'W', color: 4 },
+        { x: 3, y: 3, t: 'prism' },
+        { x: 3, y: 7, t: 'target', color: 7 },
+      ]),
+      [],
+    );
+    expect(r.combined).toEqual([]);
+    expect(r.solved).toBe(false);
+    expect(r.segments.some((s) => s.color === 7)).toBe(false);
+  });
+
   it('colored light passes straight through a prism, unchanged', () => {
     for (const color of [1, 2, 4, 5] as const) {
       const r = trace(

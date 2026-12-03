@@ -4,7 +4,7 @@ import type { Game } from './game.ts';
 
 export type Vote = 'up' | 'down' | 'cut';
 
-const KEY = 'chromira.feedback.v3';
+const KEY = 'chromira.feedback.v4'; // v4: fases reordenadas (2026-12-03), votos antigos apontavam para outras fases
 const FLAG = 'chromira.feedback.on';
 
 type Store = Record<string, { vote: Vote; id: number }>; // chave = número da fase (1-based)

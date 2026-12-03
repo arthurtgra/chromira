@@ -43,7 +43,7 @@ export function introFor(levelNumber: number): { intro: Intro; cell: number } | 
   return intro ? { intro, cell: e.cell } : null;
 }
 
-const KEY = 'chromira.intro.v1';
+const KEY = 'chromira.intro.v2'; // v2: fases reordenadas por elemento, apresentações voltam
 
 function seen(): Set<string> {
   try {

@@ -36,7 +36,7 @@ describe('player that follows the light', () => {
 
   it('needs more tries on a level with false leads than on a single path', () => {
     expect(searchScore(levels[0]!)).toBeLessThan(2);
-    expect(searchScore(levels[18]!)).toBeGreaterThan(7);
+    expect(searchScore(levels[59]!)).toBeGreaterThan(7); // a antiga fase 19 (feita à mão), hoje no fim do capítulo do espelho de cor
   });
 });
 

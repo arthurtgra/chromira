@@ -56,14 +56,15 @@ const chapter = (name: string, h: [number, number], recipes: Spec[]): Chapter =>
 
 const CHAPTERS: Chapter[] = [
   chapter('mistura e cruzamentos', [5, 6.5], [
-    { emitters: [R, G, B], need: { mixes: 1 } },
-    { emitters: [G, R, B], need: { mixes: 1 } },
-    { emitters: [R, B, G], need: { mixes: 1 }, leaks: 1 },
+    // Playtest 2026-12-03: as espalhadas sem desenho foram mal; mais simetria e cruzamentos.
     { emitters: [R, G], need: { mixes: 1 }, symmetric: true },
+    { emitters: [R, B], need: { mixes: 1 }, symmetric: true },
+    { emitters: [G, B, R], need: { mixes: 1 }, symmetric: true, leaks: 1 },
+    { emitters: [R, G], need: { mixes: 1 }, symmetric: true },
+    { emitters: [R, G, B, G], need: { mixes: 2 }, symmetric: true },
+    { emitters: [R, B, R, B], need: { mixes: 2 }, symmetric: true },
     { emitters: [R, G, B, R], need: { mixes: 2 } },
-    { emitters: [B, G, R, B], need: { mixes: 2 }, leaks: 1 },
-    { emitters: [R, G, B, G], need: { mixes: 2 } },
-    { emitters: [R, G, B, B], need: { mixes: 2 }, leaks: 1 },
+    { emitters: [R, G, B, B], need: { mixes: 2 }, symmetric: true, leaks: 1 },
   ]),
   chapter('prisma abre a luz', [5.5, 7], [
     { emitters: [Wh], prisms: 1, need: { splits: 1 } },
@@ -248,7 +249,7 @@ function design(n: number, log: (s: string) => void): { level: Level; best: Cand
   let tried = 0;
   for (let step = 0; step <= 5 && pool.length === 0; step++) {
     const sl = { ...slot, spec: relax(slot.spec, step) };
-    for (let seed = n * 10007 + step * 977; tried < SEEDS * (step + 1) && pool.length < POOL; seed++, tried++) {
+    for (let seed = n * 10007 + step * 977 + SALT * 100003; tried < SEEDS * (step + 1) && pool.length < POOL; seed++, tried++) {
       const c = candidate(seed, sl);
       if (c) pool.push(c);
     }
@@ -268,7 +269,7 @@ function design(n: number, log: (s: string) => void): { level: Level; best: Cand
     const have = counts(c.level, c.sol);
     const needC = Object.fromEntries(Object.entries(need).map(([k, v]) => [k, Math.min(v as number, have[k as keyof typeof have])]));
     for (let run = 0; run < RUNS; run++) {
-      const h = harden(c.level, n * 131 + i * 17 + run, {
+      const h = harden(c.level, n * 131 + i * 17 + run + SALT * 7919, {
         kinds: slot.kinds,
         need: needC,
         target: slot.target,
@@ -305,6 +306,7 @@ const HARD = Number(process.env.HARD ?? 3); // candidatas endurecidas
 const RUNS = Number(process.env.RUNS ?? 2); // sementes por candidata
 const ITERS = Number(process.env.ITERS ?? 5000);
 const SEEDS = Number(process.env.SEEDS ?? 3000);
+const SALT = Number(process.env.SALT ?? 0); // outra semente: gera fases diferentes na mesma posição
 const arg = process.argv[2] ?? '20-100';
 const partDir = new URL('../node_modules/.levelgen/', import.meta.url);
 

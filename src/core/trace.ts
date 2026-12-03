@@ -297,8 +297,9 @@ function traceOnce(level: Level, rots: Rots, maxSteps: number, open: Set<number>
       d: Math.max(...list.map((a) => a.d)), // a mistura só existe quando a última luz chega
     }));
     const all = sides.reduce((m, sd) => m | sd.color, 0);
-    // Três cores entrando por três lados (nenhum já branco): saem juntas, brancas, pelo lado livre.
-    if (sides.length === 3 && all === 7 && sides.every((sd) => sd.color !== 7)) {
+    // Vermelha, verde e azul puras, cada uma por um lado: saem juntas, brancas, pelo lado livre.
+    // Lado com mistura (ex.: vermelha+azul) não conta: aí cada luz atravessa reto.
+    if (sides.length === 3 && all === 7 && sides.every((sd) => sd.color === 1 || sd.color === 2 || sd.color === 4)) {
       const out = COMBINER_DIRS.find((side) => !sides.some((sd) => OPP[sd.dir] === side))!;
       prismOut.add(`${k},white`);
       combined.push(k);

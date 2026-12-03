@@ -7,29 +7,29 @@
     "id": "mix",
     "cell": 4
   },
-  "7": {
+  "15": {
     "id": "prism",
     "cell": 1
   },
-  "9": {
+  "27": {
     "id": "filter",
     "cell": 1
   },
-  "11": {
-    "id": "rail",
-    "cell": 2
+  "39": {
+    "id": "combine",
+    "cell": 0
   },
-  "14": {
-    "id": "splitter",
-    "cell": 6
-  },
-  "15": {
+  "49": {
     "id": "dichroic",
     "cell": 1
   },
-  "16": {
-    "id": "combine",
-    "cell": 0
+  "61": {
+    "id": "splitter",
+    "cell": 6
+  },
+  "72": {
+    "id": "rail",
+    "cell": 2
   },
   "101": {
     "id": "link",

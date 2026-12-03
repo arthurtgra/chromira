@@ -637,7 +637,9 @@ export function drawPrismGlow(ctx: Ctx, l: Layout, cells: Cell[], segments: Segm
       // As três cores chegaram por três lados: a luz sai branca pelo quarto, com o leque inteiro.
       // O leque fica alinhado às cores que entraram: verde no lado do verde, vermelho e azul nos seus
       // lados (espelhado se preciso).
-      if (all === 7 && dirs.length >= 3) {
+      // Mesma regra do trace: cada lado traz uma cor pura, e as três são diferentes.
+      const pure = [...bySide.values()].every((c) => c === 1 || c === 2 || c === 4);
+      if (all === 7 && dirs.length === 3 && pure) {
         const sideOf = (c: number): number | undefined => {
           const s = incs.find((q) => (q.color & c) !== 0);
           return s && angle(OPP[dirOf(s)]);
