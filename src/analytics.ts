@@ -20,52 +20,67 @@ export function setupAnalytics(game: Game, dev: boolean): void {
       capture_pageview: true,
       capture_pageleave: true,
       persistence: 'localStorage',
+      // O jogo é um canvas: sem isto a gravação mostra só a página vazia. Poucos quadros e
+      // resolução reduzida para não pesar no celular.
+      session_recording: {
+        captureCanvas: { recordCanvas: true, canvasFps: 4, canvasQuality: '0.4' },
+        canvasCapture: { resolutionScale: 0.5 },
+      },
     });
     ph = posthog;
     for (const [e, p] of queue.splice(0)) posthog.capture(e, p);
   });
 
+  // Um evento por fase jogada, com o número no nome: "Level 12 complete" ou "Level 12 left".
   let startedAt = performance.now();
+  let ended = false;
   let hints = 0;
   let undos = 0;
   let resets = 0;
-  const level = (): Record<string, number> => ({
-    level: game.current + 1,
-    level_id: game.levelId,
-    difficulty: game.difficulty(game.current),
-  });
+  const end = (outcome: 'complete' | 'left', beacon = false): void => {
+    if (ended) return;
+    const seconds = Math.round((performance.now() - startedAt) / 1000);
+    // Só passou pela fase (setas, menu) sem jogar: não conta.
+    if (outcome === 'left' && game.moveCount === 0 && hints === 0 && seconds < 5) return;
+    ended = true;
+    const n = game.current + 1;
+    track(
+      `Level ${n} ${outcome}`,
+      {
+        level: n,
+        level_id: game.levelId,
+        outcome,
+        difficulty: game.difficulty(game.current),
+        seconds,
+        moves: game.moveCount,
+        hints,
+        undos,
+        resets,
+      },
+      beacon,
+    );
+  };
 
+  game.onLeave = () => end('left');
   const prevLoad = game.onLoad;
   game.onLoad = () => {
     prevLoad?.();
     startedAt = performance.now();
+    ended = false;
     hints = undos = resets = 0;
-    track('level_start', level());
   };
   const prevWin = game.onWin;
   game.onWin = () => {
     prevWin?.();
-    track('level_complete', {
-      ...level(),
-      seconds: Math.round((performance.now() - startedAt) / 1000),
-      moves: game.moveCount,
-      hints,
-      undos,
-      resets,
-    });
+    end('complete');
   };
-  window.addEventListener('pagehide', () => {
-    if (game.won) return;
-    track('level_abandon', { ...level(), seconds: Math.round((performance.now() - startedAt) / 1000), moves: game.moveCount });
-  });
+  window.addEventListener('pagehide', () => end('left', true));
 
   countAction = (a) => {
     if (a === 'hint') hints++;
     else if (a === 'undo') undos++;
     else resets++;
-    track(`level_${a}`, level());
   };
-  track('level_start', level()); // a fase aberta ao carregar o jogo
 }
 
 let countAction: (a: 'hint' | 'undo' | 'reset') => void = () => {};
@@ -74,7 +89,7 @@ export function trackAction(a: 'hint' | 'undo' | 'reset'): void {
   countAction(a);
 }
 
-export function track(event: string, props?: Record<string, unknown>): void {
-  if (ph) ph.capture(event, props);
+export function track(event: string, props?: Record<string, unknown>, beacon = false): void {
+  if (ph) ph.capture(event, props, beacon ? { transport: 'sendBeacon' } : undefined);
   else if (KEY) queue.push([event, props]);
 }

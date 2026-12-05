@@ -86,6 +86,7 @@ export class Game {
   paused = false; // menu aberto: congela espelhos automáticos
   onWin: (() => void) | null = null;
   onLoad: (() => void) | null = null;
+  onLeave: (() => void) | null = null; // antes de trocar de fase (a anterior ainda está carregada)
   onIntro: ((intro: Intro | null) => void) | null = null; // cartão de texto (HTML)
   onState: (() => void) | null = null;
   onAllComplete: (() => void) | null = null;
@@ -100,6 +101,7 @@ export class Game {
   }
 
   load(index: number): void {
+    if (this.level) this.onLeave?.();
     this.index = ((index % this.levels.length) + this.levels.length) % this.levels.length;
     const lv = this.levels[this.index]!;
     if (this.level) this.bgFrom = this.background();
