@@ -7,6 +7,7 @@ import { Feedback, feedbackEnabled, setupDev, setupFeedback } from './feedback.t
 import { setupMenu } from './menu.ts';
 import { applyEdits, EDIT_ICON, setupEditor } from './editor.ts';
 import { loadSave } from './save.ts';
+import { setupAnalytics, trackAction } from './analytics.ts';
 import '@fontsource-variable/outfit';
 import './style.css';
 
@@ -76,6 +77,8 @@ if (fb && ed) {
   document.querySelector('#fb')!.prepend(edit);
 }
 
+setupAnalytics(game, fb !== null);
+
 function resize(): void {
   // Densidade limitada: iPhone tem 3x; 2x é quase igual na tela e desenha ~55% menos pixels.
   const dpr = Math.min(CONFIG.maxDpr, window.devicePixelRatio || 1);
@@ -138,10 +141,13 @@ for (const [btn, d] of [
     game.load(i);
   });
 }
+const undo = (): void => void (game.undo() && trackAction('undo'));
+const reset = (): void => void (game.reset() && trackAction('reset'));
+const hint = (): void => void (game.requestHint() && trackAction('hint'));
 for (const [btn, action] of [
-  [undoBtn, () => game.undo()],
-  [resetBtn, () => game.reset()],
-  [hintBtn, () => game.requestHint()],
+  [undoBtn, undo],
+  [resetBtn, reset],
+  [hintBtn, hint],
 ] as const) {
   btn.addEventListener('pointerdown', (e) => e.stopPropagation());
   btn.addEventListener('click', () => {
@@ -183,13 +189,13 @@ window.addEventListener('keydown', (e) => {
     renderMute();
   } else if (k === 'z' && !e.shiftKey) {
     game.synth.unlock();
-    game.undo();
+    undo();
   } else if (k === 'r' && !e.ctrlKey && !e.metaKey) {
     game.synth.unlock();
-    game.reset();
+    reset();
   } else if (k === 'h') {
     game.synth.unlock();
-    game.requestHint();
+    hint();
   } else if (e.key === 'ArrowLeft' && !game.editing && !game.won && game.current > 0) {
     game.synth.uiTap();
     game.load(game.current - 1);
